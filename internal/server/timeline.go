@@ -106,7 +106,8 @@ type tlBar struct {
 	Movable     bool   // the schedule is simple enough to move by dragging
 	Was         string // the schedule this bar was drawn from, sent back with a move
 	Href        string // where clicking the bar goes
-	Maint       bool   // a repository's maintenance cycle, not a job
+	Maint       bool   // a repository's maintenance cycle or verify, not a job
+	Beside      bool   // a verify: it never clashes
 	Spill       string // "right" or "left": the name is written beside the bar, which is too narrow for it
 }
 
@@ -199,6 +200,12 @@ func (u *ui) schedule(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	verifies, err := u.c.verifySlots(ctx, now)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	maints = append(maints, verifies...)
 	view, explicit := parseView(r.URL.Query(), now)
 	p := timelinePage{base: u.newBase("Schedule", "schedule", r), By: by}
 	p.Lanes, p.Ticks, p.Now, p.Unscheduled = buildTimeline(rows, maints, by, now, view)
@@ -308,15 +315,19 @@ func buildTimeline(rows []jobRow, maints []maintSlot, by string, now time.Time, 
 			lane = m.Repo
 		}
 		left, width := place(m.Start, end)
-		tip := fmt.Sprintf("Maintenance of %s: %s to %s (%s)", m.Repo, m.Start.Format("15:04"), end.Format("15:04"), took(m.Start, end))
+		what, title := "maintenance", "Maintenance"
+		if m.Verify {
+			what, title = "verify", "Verify"
+		}
+		tip := fmt.Sprintf(title+" of %s: %s to %s (%s)", m.Repo, m.Start.Format("15:04"), end.Format("15:04"), took(m.Start, end))
 		if m.Guess {
-			tip += ", estimated: no maintenance has finished yet"
+			tip += ", estimated: no " + what + " has finished yet"
 		} else if m.Longest > m.Dur {
 			tip += ", typical of its last cycles; the longest was " + took(m.Start, m.Start.Add(m.Longest))
 		}
 		byLane[lane] = append(byLane[lane], placed{
-			bar: tlBar{Name: "maintenance: " + m.Repo, Left: left, Width: width, Start: m.Start.Format("15:04"),
-				End: end.Format("15:04"), Tip: tip, Guess: m.Guess, Past: m.Start.Before(now), Href: "/repositories", Maint: true},
+			bar: tlBar{Name: what + ": " + m.Repo, Left: left, Width: width, Start: m.Start.Format("15:04"),
+				End: end.Format("15:04"), Tip: tip, Guess: m.Guess, Past: m.Start.Before(now), Href: "/repositories", Maint: true, Beside: m.Verify},
 			s: slot{m.Start, end},
 		})
 	}
@@ -357,7 +368,7 @@ func buildTimeline(rows []jobRow, maints []maintSlot, by string, now time.Time, 
 		for i := range ps {
 			ps[i].bar.Row = rowOf[rowKey{ps[i].bar.Maint, ps[i].bar.Name}]
 			for j := range ps {
-				if i != j && ps[i].s.start.Before(ps[j].s.end) && ps[j].s.start.Before(ps[i].s.end) {
+				if i != j && !ps[i].bar.Beside && !ps[j].bar.Beside && ps[i].s.start.Before(ps[j].s.end) && ps[j].s.start.Before(ps[i].s.end) {
 					ps[i].bar.Clash = true
 				}
 			}

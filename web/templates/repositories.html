@@ -44,6 +44,7 @@
             {{else}}<span class="muted">not verified yet</span>{{end}}
           <div><form method="post" action="/repositories/{{$r.ID}}/verify" class="inline"><button class="plain" type="submit" {{if $r.Wiping}}disabled{{end}} title="Checks that every pack is there and compares its checksum, with almost no download">Verify</button></form>
           <form method="post" action="/repositories/{{$r.ID}}/verify" class="inline" onsubmit="return confirm('Download and decrypt all data in this repository? {{if .ReadSize}}That is about {{.ReadSize}}.{{else}}Its size is not known yet: Measure or Verify shows it.{{end}}')"><input type="hidden" name="all" value="1"><button class="plain" type="submit" {{if $r.Wiping}}disabled{{end}}>Read all data</button></form></div>{{end}}
+          {{if .Cron}}<div class="muted">next verify {{if future .Next}}{{when .Next}}{{else}}starts shortly{{end}} (<span class="mono">{{.Cron}}</span>)</div>{{end}}
           {{with .Last}}{{if .Sampled}}<form method="post" action="/repositories/{{$r.ID}}/verify/percent" class="row"><label class="check" title="This storage cannot compute checksums, so each verify downloads this share, longest unread first">Download <input type="number" name="percent" min="0" max="100" value="{{$r.Verify.Percent}}" style="width:5em"> % each time</label><button class="plain" type="submit">Save</button></form>{{end}}{{end}}{{end}}</dd></div>{{end}}
       <div><dt>Maintenance</dt>
         <dd>{{if .Maintaining}}<span class="running">running…</span>
@@ -75,9 +76,9 @@
       </tbody></table></details>{{end}}
 
     {{with .Verify.Runs}}<details class="repo-more"><summary class="muted">Verify history</summary>
-      <table><thead><tr><th>Started</th><th>On</th><th>Kind</th><th>Status</th><th>Packs OK</th><th>Downloaded</th><th>Took</th></tr></thead><tbody>
-      {{range .}}<tr><td>{{when .StartedAt}}</td><td>{{.AgentID}}</td><td>{{if eq .Kind "read"}}all data{{else}}checksums{{end}}</td><td><span class="{{if eq .Status "ok"}}ok{{else}}bad{{end}}">{{.Status}}</span></td><td>{{.Good}} of {{.Packs}}</td><td>{{bytes .BytesRead}}</td><td>{{.Took.Round 1000000000}}</td></tr>
-      {{if .Error}}<tr><td></td><td colspan="6" class="err" style="white-space:pre-line">{{.Error}}</td></tr>{{end}}{{end}}
+      <table><thead><tr><th>Started</th><th>On</th><th>Kind</th><th>Started by</th><th>Status</th><th>Packs OK</th><th>Downloaded</th><th>Took</th></tr></thead><tbody>
+      {{range .}}<tr><td>{{when .StartedAt}}</td><td>{{.AgentID}}</td><td>{{if eq .Kind "read"}}all data{{else}}checksums{{end}}</td><td>{{if eq .Trigger "schedule"}}schedule{{if gt .Attempt 1}} (try {{.Attempt}}){{end}}{{else}}manual{{end}}</td><td><span class="{{if eq .Status "ok"}}ok{{else}}bad{{end}}">{{.Status}}</span></td><td>{{.Good}} of {{.Packs}}</td><td>{{bytes .BytesRead}}</td><td>{{.Took.Round 1000000000}}</td></tr>
+      {{if .Error}}<tr><td></td><td colspan="7" class="err" style="white-space:pre-line">{{.Error}}</td></tr>{{end}}{{end}}
       </tbody></table></details>{{end}}
 
     {{if not .Wiping}}
@@ -105,6 +106,13 @@
           <label><input type="radio" name="mode" value="at" {{if eq .MaintSched.Mode "at"}}checked{{end}}> At a fixed time, whatever the jobs do (to run it before them, pick a time ahead of the first job). Cron, in the server's time zone: <input class="mono" name="cron" value="{{.MaintSched.Cron}}" placeholder="0 1 * * *"></label>
           <button class="plain" type="submit">Save</button>
         </form>{{end}}
+        <form method="post" action="/repositories/{{.ID}}/verify/schedule">
+          <h3>Verify on a schedule</h3>
+          <p class="hint">Compares the checksums of everything in the repository, beside backups. It never does Read all data. A storage that cannot compute checksums has a share downloaded each time ({{.Verify.Percent}}% here).</p>
+          <label><input type="radio" name="mode" value="off" {{if not .Verify.Cron}}checked{{end}}> Off (default)</label>
+          <label><input type="radio" name="mode" value="at" {{if .Verify.Cron}}checked{{end}}> At these times. Cron, in the server's time zone; <span class="mono">0 12 * * 0</span> is Sundays at 12:00: <input class="mono" name="cron" value="{{if .Verify.Cron}}{{.Verify.Cron}}{{else}}0 12 * * 0{{end}}"></label>
+          <button class="plain" type="submit">Save</button>
+        </form>
         <form method="post" action="/repositories/{{.ID}}/maintainer">
           <h3>Maintainer</h3>
           <p class="hint">Who runs maintenance (compaction and cleanup). The default is the agent that owns the repository; the server can take over, which keeps working when agents are replaced. It must be able to open the repository itself, with nothing running on it.</p>

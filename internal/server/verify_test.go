@@ -21,6 +21,7 @@ import (
 
 	"github.com/voidgrid/voidgrid-backup/internal/agent"
 	"github.com/voidgrid/voidgrid-backup/internal/catalog"
+	"github.com/voidgrid/voidgrid-backup/internal/notify"
 	"github.com/voidgrid/voidgrid-backup/internal/repocfg"
 	"github.com/voidgrid/voidgrid-backup/internal/s3test"
 	"github.com/voidgrid/voidgrid-backup/internal/sftptest"
@@ -521,9 +522,16 @@ func TestVerifyIsCancelled(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "repo")
 	f := newVerifyFixture(t, sftpConfig(port, key, dir, false), dirStore(dir))
 	f.backup(t, "a")
+	hook := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("cancelling a scheduled verify sent a notification")
+	}))
+	defer hook.Close()
+	if err := f.c.SetNotifyConfig(ctx, notify.Config{Discord: &notify.DiscordConfig{Enabled: true, WebhookURL: hook.URL}}); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan catalog.VerifyRun)
 	go func() {
-		run, _ := f.c.VerifyRepository(ctx, f.job.RepositoryID, false)
+		run, _ := f.c.verifyRepository(ctx, f.job.RepositoryID, false, "schedule", 1)
 		done <- run
 	}()
 	<-began
@@ -537,7 +545,7 @@ func TestVerifyIsCancelled(t *testing.T) {
 	if err := f.c.CancelRun(repoVerifyKey(f.job.RepositoryID), "me"); err != nil {
 		t.Fatal(err)
 	}
-	if run := <-done; run.Status != "failed" || run.Error != "cancelled by me" || run.Bad != 0 || time.Since(at) > 3*time.Second {
+	if run := <-done; run.Status != "failed" || run.Error != "cancelled by me" || run.Ended != catalog.VerifyCancelled || run.Bad != 0 || time.Since(at) > 3*time.Second {
 		t.Fatalf("after %s: %+v", time.Since(at), run)
 	}
 }

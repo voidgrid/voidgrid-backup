@@ -13,6 +13,12 @@ const (
 	VerifyReadAll   = "read"
 )
 
+// Why a verify stopped early.
+const (
+	VerifyCancelled = "cancelled"
+	VerifyUnable    = "unable" // the agent or the storage could not be reached
+)
+
 // VerifyRun is one finished verify of a repository.
 type VerifyRun struct {
 	ID           int64
@@ -31,6 +37,9 @@ type VerifyRun struct {
 	Method       string
 	Error        string
 	AckedAt      time.Time
+	Trigger      string // "manual" or "schedule"
+	Attempt      int    // which try of a scheduled verify, from 1
+	Ended        string // VerifyCancelled, VerifyUnable or ""
 }
 
 // Good is how many of the packs nothing was found wrong with.
@@ -40,16 +49,17 @@ func (v VerifyRun) Took() time.Duration { return v.FinishedAt.Sub(v.StartedAt) }
 
 func (c *Catalog) AddVerifyRun(ctx context.Context, v VerifyRun) error {
 	_, err := c.db.ExecContext(ctx, `INSERT INTO verify_runs (repository_id, agent_id, kind, status, started_at, finished_at,
-		packs, bytes, bad, unconfirmed, bytes_read, sampled, method, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		packs, bytes, bad, unconfirmed, bytes_read, sampled, method, error, trigger, attempt, ended)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		v.RepositoryID, v.AgentID, v.Kind, v.Status, formatTime(v.StartedAt), formatTime(v.FinishedAt),
-		v.Packs, v.Bytes, v.Bad, v.Unconfirmed, v.BytesRead, boolInt(v.Sampled), v.Method, v.Error)
+		v.Packs, v.Bytes, v.Bad, v.Unconfirmed, v.BytesRead, boolInt(v.Sampled), v.Method, v.Error, v.Trigger, v.Attempt, v.Ended)
 	return err
 }
 
 // ListVerifyRuns returns the repository's last verifies, newest first.
 func (c *Catalog) ListVerifyRuns(ctx context.Context, repoID string, limit int) ([]VerifyRun, error) {
 	rows, err := c.db.QueryContext(ctx, `SELECT id, repository_id, agent_id, kind, status, started_at, finished_at,
-		packs, bytes, bad, unconfirmed, bytes_read, sampled, method, error, acked_at
+		packs, bytes, bad, unconfirmed, bytes_read, sampled, method, error, acked_at, trigger, attempt, ended
 		FROM verify_runs WHERE repository_id = ? ORDER BY started_at DESC, id DESC LIMIT ?`, repoID, limit)
 	if err != nil {
 		return nil, err
@@ -60,7 +70,7 @@ func (c *Catalog) ListVerifyRuns(ctx context.Context, repoID string, limit int) 
 		var v VerifyRun
 		var started, finished, acked string
 		if err := rows.Scan(&v.ID, &v.RepositoryID, &v.AgentID, &v.Kind, &v.Status, &started, &finished,
-			&v.Packs, &v.Bytes, &v.Bad, &v.Unconfirmed, &v.BytesRead, &v.Sampled, &v.Method, &v.Error, &acked); err != nil {
+			&v.Packs, &v.Bytes, &v.Bad, &v.Unconfirmed, &v.BytesRead, &v.Sampled, &v.Method, &v.Error, &acked, &v.Trigger, &v.Attempt, &v.Ended); err != nil {
 			return nil, err
 		}
 		if v.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {

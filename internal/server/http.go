@@ -95,6 +95,7 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /repositories/{id}/verify", u.verifyRepository)
 	mux.HandleFunc("POST /repositories/{id}/verify/cancel", u.cancelVerify)
 	mux.HandleFunc("POST /repositories/{id}/verify/percent", u.setVerifyPercent)
+	mux.HandleFunc("POST /repositories/{id}/verify/schedule", u.setVerifySchedule)
 	mux.HandleFunc("POST /repositories/{id}/verify/{run}/ack", u.ackVerify)
 	mux.HandleFunc("POST /repositories/{id}/takeover", u.takeOverMaintenance)
 	mux.HandleFunc("POST /repositories/{id}/agents", u.assignAgent)

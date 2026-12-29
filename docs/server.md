@@ -763,7 +763,8 @@ data**. See [Verify](#verify).
 ### Verify
 
 Damage in storage only shows when data is read, so data that is never verified
-or restored can be damaged without notice. Nothing is verified unless you ask.
+or restored can be damaged without notice. Nothing is verified unless you ask
+or set a schedule.
 
 **Verify** on a repository's card checks every pack the repository needs. It
 reads the repository's index (a download, though a small one), lists the storage, and looks for packs that
@@ -810,6 +811,21 @@ storage at a time and lets other work on the agent in between its parts.
 **Cancel** stops it; what it checked so far is kept. If the server maintains the
 repository, the server verifies it, otherwise an agent that uses it does. The
 agent must support it; upgrade older agents first.
+
+**On a schedule.** Under Manage, **Verify on a schedule** takes a cron
+expression in the server's time zone. It is off until you set it, and only runs
+Verify, never Read all data.
+
+- Turning it on or changing it never starts a verify at once. Times missed while
+  the server was off become one run when it is back. A verify you start by hand
+  counts too: the next is the first scheduled time after it.
+- If the agent or the storage cannot be reached, it is tried again after an
+  hour, three times in all. You are notified after the last, and at once when a
+  pack is bad. A good run, or one you cancel, sends nothing.
+- The card shows the next one, and the Schedule page draws it as a striped bar
+  as long as the last good one took. **Suggest a plan** ignores it.
+- Repositories that share a storage account also share its connections and
+  speed, so give them different times, away from most backups.
 
 **Verify on one backup** checks only the packs that backup uses, the same way, after
 downloading its folder listings. **Read all data** there downloads those packs.

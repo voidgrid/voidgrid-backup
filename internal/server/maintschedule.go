@@ -7,8 +7,8 @@ import (
 	"github.com/voidgrid/voidgrid-backup/internal/catalog"
 )
 
-// maintSlot is a repository's next maintenance cycle as the Schedule page
-// draws it.
+// maintSlot is a repository's next maintenance cycle, or verify, as the
+// Schedule page draws it.
 type maintSlot struct {
 	Repo    string        // the repository's name
 	Agent   string        // the lane in the by-agent view: who runs it
@@ -16,6 +16,7 @@ type maintSlot struct {
 	Dur     time.Duration // the median of its last 10 successful cycles
 	Longest time.Duration // the longest of them
 	Guess   bool          // no cycle has finished yet: Dur is a default
+	Verify  bool          // a verify, which runs beside everything else
 }
 
 // maintDuration is how long a cycle of the repository is expected to take: the

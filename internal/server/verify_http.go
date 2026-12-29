@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/voidgrid/voidgrid-backup/internal/catalog"
@@ -61,6 +62,31 @@ func (u *ui) setVerifyPercent(w http.ResponseWriter, r *http.Request) {
 	redirectNotice(w, r, "/repositories", "Saved.")
 }
 
+func (u *ui) setVerifySchedule(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rp, err := u.c.Catalog.Repository(r.Context(), id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	expr := ""
+	if r.FormValue("mode") == "at" {
+		if expr = strings.TrimSpace(r.FormValue("cron")); expr == "" {
+			redirectNotice(w, r, "/repositories", "Not changed: enter a cron expression, or choose off.")
+			return
+		}
+	}
+	if err := u.c.SetVerifySchedule(r.Context(), id, expr); err != nil {
+		redirectNotice(w, r, "/repositories", "Not changed: "+err.Error())
+		return
+	}
+	msg := rp.Name + " no longer verifies itself."
+	if due, _, err := u.c.nextVerify(r.Context(), id); err == nil && !due.IsZero() {
+		msg = "The next verify of " + rp.Name + " is at " + whenStr(due) + "."
+	}
+	redirectNotice(w, r, "/repositories", msg)
+}
+
 func (u *ui) ackVerify(w http.ResponseWriter, r *http.Request) {
 	run, err := strconv.ParseInt(r.PathValue("run"), 10, 64)
 	if err != nil {
@@ -112,6 +138,8 @@ type repoVerify struct {
 	Percent  int
 	// ReadSize is about how much Read all data downloads, "" when not known.
 	ReadSize string
+	Cron     string    // its schedule, "" for off
+	Next     time.Time // when that is next due
 }
 
 func (u *ui) repoVerify(ctx context.Context, repoID string, stats *RepoStats) repoVerify {
@@ -120,6 +148,8 @@ func (u *ui) repoVerify(ctx context.Context, repoID string, stats *RepoStats) re
 	if p, ok := u.c.JobProgress(key); ok {
 		v.Progress = &p
 	}
+	v.Cron = u.c.VerifySchedule(ctx, repoID).Cron
+	v.Next, _, _ = u.c.nextVerify(ctx, repoID)
 	v.Runs, _ = u.c.Catalog.ListVerifyRuns(ctx, repoID, 10)
 	switch {
 	case len(v.Runs) > 0 && v.Runs[0].Bytes > 0:

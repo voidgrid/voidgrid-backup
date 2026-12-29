@@ -46,8 +46,13 @@ func repoETagMD5Key(repoID string) string       { return "etag_md5:" + repoID }
 // checksums, or with readAll by downloading everything. It blocks until done
 // and records the run. Backups carry on meanwhile.
 func (c *Controller) VerifyRepository(ctx context.Context, repoID string, readAll bool) (catalog.VerifyRun, error) {
+	return c.verifyRepository(ctx, repoID, readAll, "manual", 0)
+}
+
+func (c *Controller) verifyRepository(ctx context.Context, repoID string, readAll bool, trigger string, attempt int) (catalog.VerifyRun, error) {
 	key := repoVerifyKey(repoID)
-	run := catalog.VerifyRun{RepositoryID: repoID, Kind: catalog.VerifyChecksums, Status: "ok", StartedAt: time.Now()}
+	run := catalog.VerifyRun{RepositoryID: repoID, Kind: catalog.VerifyChecksums, Status: "ok", StartedAt: time.Now(),
+		Trigger: trigger, Attempt: attempt}
 	if readAll {
 		run.Kind = catalog.VerifyReadAll
 	}
@@ -81,6 +86,12 @@ func (c *Controller) VerifyRepository(ctx context.Context, repoID string, readAl
 	run.BytesRead, run.Sampled, run.Method = v.bytesRead, v.sampled, strings.Join(v.method, "; ")
 	run.Error = v.report()
 	if err != nil {
+		switch {
+		case rctx.Err() != nil:
+			run.Ended = catalog.VerifyCancelled
+		case run.Error == "":
+			run.Ended = catalog.VerifyUnable
+		}
 		run.Error = strings.TrimSpace(runError(err) + "\n" + run.Error)
 	}
 	if run.Error != "" {
@@ -90,11 +101,16 @@ func (c *Controller) VerifyRepository(ctx context.Context, repoID string, readAl
 		slog.Error("record verify", "repo", repo.ID, "err", serr)
 	}
 	slog.Info("verify finished", "repo", repo.ID, "status", run.Status, "packs", run.Packs, "bad", run.Bad, "err", run.Error)
+	// Nobody needs to hear of a scheduled verify they cancelled, or of one that
+	// is about to be tried again.
+	if trigger == "schedule" && (run.Ended == catalog.VerifyCancelled || run.Ended == catalog.VerifyUnable && attempt < verifyAttempts) {
+		return run, nil
+	}
 	status := catalog.RunSuccess
 	if run.Status == "failed" {
 		status = catalog.RunFailed
 	}
-	c.notifyOnFailure(context.WithoutCancel(ctx), repo.Name, catalog.Run{Kind: "verify", Trigger: "manual", Status: status,
+	c.notifyOnFailure(context.WithoutCancel(ctx), repo.Name, catalog.Run{Kind: "verify", Trigger: trigger, Status: status,
 		Summary: v.summary(), Error: run.Error})
 	return run, nil
 }

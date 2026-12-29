@@ -58,7 +58,7 @@ func (c *Controller) forgetRepository(ctx context.Context, repoID string) error 
 	}
 	if err := c.Catalog.DeleteSettings(ctx, repoStatsKey(repoID), repoWipeErrKey(repoID), repoMaintKey(repoID),
 		repoServerCreatedKey(repoID), serverReachKey(repoID), repoMaintByKey(repoID), repoMaintSchedKey(repoID),
-		repoVerifyPercentKey(repoID), repoETagMD5Key(repoID)); err != nil {
+		repoVerifyPercentKey(repoID), repoVerifySchedKey(repoID), repoETagMD5Key(repoID)); err != nil {
 		slog.Warn("clear the repository's settings", "repo", repoID, "err", err)
 	}
 	return nil
