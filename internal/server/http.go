@@ -403,6 +403,7 @@ type repoRow struct {
 	ServerOK    bool            // the server can open it itself, so it can stand in for an agent
 	ServerNote  string          // whether the server can open it, from the last check
 	ServerWarn  bool            // ServerNote is a warning: the server cannot
+	Checksums   int             // packs whose checksums are recorded
 }
 
 // assignedAgent is an agent that may use a repository.
@@ -478,6 +479,7 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 			p.Measuring = true
 		}
 		row.WipeError = u.c.WipeError(ctx, rp.ID)
+		row.Checksums, _ = u.c.Catalog.CountPackRecords(ctx, rp.ID)
 		row.ServerNote, row.ServerWarn = u.c.ServerReachNote(ctx, rp)
 		row.MaintBy = u.c.MaintainedBy(ctx, rp.ID)
 		row.MaintSched = u.c.MaintSchedule(ctx, rp.ID)

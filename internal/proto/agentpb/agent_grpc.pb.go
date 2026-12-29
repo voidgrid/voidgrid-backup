@@ -43,6 +43,8 @@ const (
 	Agent_MoveRepository_FullMethodName   = "/voidgridbackup.agent.v1.Agent/MoveRepository"
 	Agent_PathUsage_FullMethodName        = "/voidgridbackup.agent.v1.Agent/PathUsage"
 	Agent_RepoStats_FullMethodName        = "/voidgridbackup.agent.v1.Agent/RepoStats"
+	Agent_TakePackRecords_FullMethodName  = "/voidgridbackup.agent.v1.Agent/TakePackRecords"
+	Agent_AckPackRecords_FullMethodName   = "/voidgridbackup.agent.v1.Agent/AckPackRecords"
 	Agent_Logs_FullMethodName             = "/voidgridbackup.agent.v1.Agent/Logs"
 )
 
@@ -108,6 +110,11 @@ type AgentClient interface {
 	// Space a repository takes in its storage (all Kopia blobs). Lists every
 	// blob, so it is O(blob count): meant to be run on demand and cached.
 	RepoStats(ctx context.Context, in *RepoStatsRequest, opts ...grpc.CallOption) (*RepoStatsResponse, error)
+	// Checksums of the packs this agent wrote to a repository, and the packs it
+	// deleted, noted as it happened. They are handed out in a batch that stays
+	// until it is acknowledged, so none are lost with a connection.
+	TakePackRecords(ctx context.Context, in *TakePackRecordsRequest, opts ...grpc.CallOption) (*TakePackRecordsResponse, error)
+	AckPackRecords(ctx context.Context, in *AckPackRecordsRequest, opts ...grpc.CallOption) (*AckPackRecordsResponse, error)
 	// The agent's recent log lines, kept in memory (lost when it restarts).
 	Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (*LogsResponse, error)
 }
@@ -360,6 +367,26 @@ func (c *agentClient) RepoStats(ctx context.Context, in *RepoStatsRequest, opts 
 	return out, nil
 }
 
+func (c *agentClient) TakePackRecords(ctx context.Context, in *TakePackRecordsRequest, opts ...grpc.CallOption) (*TakePackRecordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TakePackRecordsResponse)
+	err := c.cc.Invoke(ctx, Agent_TakePackRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) AckPackRecords(ctx context.Context, in *AckPackRecordsRequest, opts ...grpc.CallOption) (*AckPackRecordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AckPackRecordsResponse)
+	err := c.cc.Invoke(ctx, Agent_AckPackRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (*LogsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LogsResponse)
@@ -432,6 +459,11 @@ type AgentServer interface {
 	// Space a repository takes in its storage (all Kopia blobs). Lists every
 	// blob, so it is O(blob count): meant to be run on demand and cached.
 	RepoStats(context.Context, *RepoStatsRequest) (*RepoStatsResponse, error)
+	// Checksums of the packs this agent wrote to a repository, and the packs it
+	// deleted, noted as it happened. They are handed out in a batch that stays
+	// until it is acknowledged, so none are lost with a connection.
+	TakePackRecords(context.Context, *TakePackRecordsRequest) (*TakePackRecordsResponse, error)
+	AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error)
 	// The agent's recent log lines, kept in memory (lost when it restarts).
 	Logs(context.Context, *LogsRequest) (*LogsResponse, error)
 	mustEmbedUnimplementedAgentServer()
@@ -515,6 +547,12 @@ func (UnimplementedAgentServer) PathUsage(context.Context, *PathUsageRequest) (*
 }
 func (UnimplementedAgentServer) RepoStats(context.Context, *RepoStatsRequest) (*RepoStatsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RepoStats not implemented")
+}
+func (UnimplementedAgentServer) TakePackRecords(context.Context, *TakePackRecordsRequest) (*TakePackRecordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TakePackRecords not implemented")
+}
+func (UnimplementedAgentServer) AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AckPackRecords not implemented")
 }
 func (UnimplementedAgentServer) Logs(context.Context, *LogsRequest) (*LogsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Logs not implemented")
@@ -972,6 +1010,42 @@ func _Agent_RepoStats_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_TakePackRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TakePackRecordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).TakePackRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_TakePackRecords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).TakePackRecords(ctx, req.(*TakePackRecordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_AckPackRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AckPackRecordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).AckPackRecords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_AckPackRecords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).AckPackRecords(ctx, req.(*AckPackRecordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_Logs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(LogsRequest)
 	if err := dec(in); err != nil {
@@ -1092,6 +1166,14 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RepoStats",
 			Handler:    _Agent_RepoStats_Handler,
+		},
+		{
+			MethodName: "TakePackRecords",
+			Handler:    _Agent_TakePackRecords_Handler,
+		},
+		{
+			MethodName: "AckPackRecords",
+			Handler:    _Agent_AckPackRecords_Handler,
 		},
 		{
 			MethodName: "Logs",

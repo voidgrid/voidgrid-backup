@@ -74,6 +74,9 @@ type Controller struct {
 	// snapLocks holds a *sync.Mutex per job ID; see snapLock.
 	stages    sync.Map // job ID -> what its running operation is doing
 	snapLocks sync.Map
+	// packLocks holds a *sync.Mutex per agent and repository; see
+	// collectPackRecords.
+	packLocks sync.Map
 }
 
 // Auth is the server's own login, always present (see package webauth:

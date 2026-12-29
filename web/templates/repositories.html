@@ -34,6 +34,7 @@
       <div><dt>Stored</dt>
         <dd>{{if .Measuring}}<span class="running">measuring…</span> {{end}}{{if .Stats}}{{bytes .Stats.StoredBytes}} <span class="muted">in {{.Stats.Blobs}} blobs{{if .Stats.FSTotal}}, {{bytes .Stats.FSAvail}} free of {{bytes .Stats.FSTotal}}{{end}}, {{when .Stats.At}}{{if .Stats.Via}}, measured by {{.Stats.Via}}{{end}}</span>{{else}}<span class="muted">not measured</span>{{end}}
           {{if not .InitializedAt.IsZero}}<form method="post" action="/repositories/{{.ID}}/stats" class="inline"><button class="plain" type="submit" {{if .Measuring}}disabled{{end}}>{{if .Stats}}Refresh{{else}}Measure{{end}}</button></form>{{end}}</dd></div>
+      <div><dt>Checksums</dt><dd title="Taken while uploading, for packs (data files) written since this was added">{{if .Checksums}}recorded for {{.Checksums}} pack{{if ne .Checksums 1}}s{{end}}{{else}}<span class="muted">none recorded yet</span>{{end}}</dd></div>
       <div><dt>Maintenance</dt>
         <dd>{{if .Maintaining}}<span class="running">running…</span>
           {{else if .Maint}}{{if not .Maint.LastRun.IsZero}}<span class="{{if eq .Maint.Status "ok"}}ok{{else}}bad{{end}}">{{.Maint.Status}}</span> {{ago .Maint.LastRun}}{{else}}<span class="muted">not run yet</span>{{end}}

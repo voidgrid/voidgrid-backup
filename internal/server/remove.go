@@ -184,6 +184,7 @@ func (c *Controller) DeleteJobOn(ctx context.Context, jobID string, snapshots bo
 			ids = append(ids, s.ID)
 		}
 		if len(ids) > 0 {
+			defer c.collectPackRecords(ctx, repo.ID, agent)
 			if _, err := runOn(c, agent, repo, browseTimeout, func(ctx context.Context, er engine.Repo) (*agentpb.DeleteSnapshotResponse, error) {
 				// The snapshots are the job's agent's: the server acts for that host only.
 				return &agentpb.DeleteSnapshotResponse{}, c.Engine.DeleteSnapshotsOf(ctx, er, job.AgentID, ids)
@@ -246,6 +247,7 @@ func (c *Controller) DeleteSnapshotOn(ctx context.Context, jobID, snapshotID, on
 	default:
 		return fmt.Errorf("unknown place to delete from: %q", on)
 	}
+	defer c.collectPackRecords(ctx, repo.ID, agent)
 	if _, err := runOn(c, agent, repo, browseTimeout, func(ctx context.Context, er engine.Repo) (*agentpb.DeleteSnapshotResponse, error) {
 		// The snapshot is the job's agent's: the server acts for that host only.
 		return &agentpb.DeleteSnapshotResponse{}, c.Engine.DeleteSnapshotOf(ctx, er, job.AgentID, snapshotID)

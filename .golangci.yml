@@ -67,6 +67,12 @@ linters:
       - path: internal/agent/register\.go
         linters: [gosec]
         text: "G402"
+      # MD5 (G401, G501) is computed to compare with the ETag that S3 providers
+      # report, which is an MD5. What proves a pack's contents is the SHA-256
+      # beside it. One function in one file.
+      - path: internal/engine/packhash\.go
+        linters: [gosec]
+        text: "G401|G501"
 
 formatters:
   enable:

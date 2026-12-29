@@ -103,7 +103,7 @@ func New(dir, dockerSocket string) (*Agent, error) {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache(), Features: []string{"archive", "verify-snapshot", "verify-packs", "repo-sizes"}}
+	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache(), Features: []string{"archive", "verify-snapshot", "verify-packs", "repo-sizes", "pack-records"}}
 	if dockerSocket != "" {
 		a.docker = docker.New(dockerSocket)
 	}

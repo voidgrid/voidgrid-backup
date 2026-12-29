@@ -73,6 +73,12 @@ service Agent {
   // blob, so it is O(blob count): meant to be run on demand and cached.
   rpc RepoStats(RepoStatsRequest) returns (RepoStatsResponse);
 
+  // Checksums of the packs this agent wrote to a repository, and the packs it
+  // deleted, noted as it happened. They are handed out in a batch that stays
+  // until it is acknowledged, so none are lost with a connection.
+  rpc TakePackRecords(TakePackRecordsRequest) returns (TakePackRecordsResponse);
+  rpc AckPackRecords(AckPackRecordsRequest) returns (AckPackRecordsResponse);
+
   // The agent's recent log lines, kept in memory (lost when it restarts).
   rpc Logs(LogsRequest) returns (LogsResponse);
 }
@@ -567,3 +573,34 @@ message ProgressResponse {
   int64 estimated_bytes = 9;
   string dir = 10;
 }
+
+message TakePackRecordsRequest {
+  string repository_id = 1;
+  // 0, then next_offset of the previous reply.
+  int64 offset = 2;
+}
+
+message TakePackRecordsResponse {
+  // Empty when there is nothing to hand out.
+  string batch = 1;
+  repeated PackRecord records = 2;
+  // 0 after the last part of the batch.
+  int64 next_offset = 3;
+}
+
+message PackRecord {
+  string id = 1;
+  // The pack was deleted; size and checksums are then empty.
+  bool deleted = 2;
+  int64 size = 3;
+  bytes sha256 = 4;
+  bytes md5 = 5;
+  int64 unix_time = 6;
+}
+
+message AckPackRecordsRequest {
+  string repository_id = 1;
+  string batch = 2;
+}
+
+message AckPackRecordsResponse {}

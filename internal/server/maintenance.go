@@ -105,6 +105,11 @@ func (c *Controller) MaintainRepository(ctx context.Context, repoID string) (Rep
 	m := RepoMaintenance{LastRun: now, Status: "ok"}
 	agentID, queued, err := c.runMaintenance(ctx, repo)
 	m.AgentID = agentID
+	if agentID == ServerHost {
+		c.collectPackRecords(ctx, repo.ID, serverAsAgent)
+	} else if a, aerr := c.Catalog.Agent(ctx, agentID); aerr == nil {
+		c.collectPackRecords(ctx, repo.ID, a)
+	}
 	c.recordMaintenanceRun(context.WithoutCancel(ctx), catalog.MaintenanceRun{
 		RepositoryID: repo.ID, AgentID: agentID, Status: "ok", StartedAt: now, FinishedAt: time.Now(), Queued: queued}, err)
 	if err != nil {

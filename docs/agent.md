@@ -91,6 +91,15 @@ stored there, so it is encrypted the same way, with integrity checks.
   connection starts empty; delete the old one by hand. Wiping a repository
   removes its cache on the agent that ran the wipe.
 
+## Pack checksums
+
+While it uploads, the agent notes the size and checksums of every pack it
+writes, and the packs it deletes, in `kopia/pack-records` in its data directory. The
+server collects the notes after each backup, archive, deletion and maintenance,
+also when it failed, and the agent then removes them. If the server cannot be
+reached they wait for the next time. A problem with the notes is logged and
+never fails a backup.
+
 ## Permissions
 
 The agent reads other containers' private data (often root-owned `0600`

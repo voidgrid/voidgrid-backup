@@ -149,6 +149,8 @@ type Engine struct {
 	// sizes are the chunk and pack sizes of the repositories opened, by ID.
 	sizesMu sync.Mutex
 	sizes   map[string][2]int
+	// notesMu guards the files of pack checksums (record.go).
+	notesMu sync.Mutex
 
 	// The uploads and checks in progress, by the name in their context, for
 	// Progress.
@@ -744,7 +746,7 @@ func (e *Engine) openOnce(ctx context.Context, r Repo) (repo.Repository, error) 
 	if err != nil {
 		return nil, err
 	}
-	rep, err := repo.Open(ctx, cfgFile, r.Password, &repo.Options{})
+	rep, err := repo.Open(e.recordPacks(ctx, r.ID), cfgFile, r.Password, &repo.Options{})
 	if err != nil {
 		return nil, fmt.Errorf("open repository: %w", err)
 	}

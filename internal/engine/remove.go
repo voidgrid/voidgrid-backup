@@ -177,6 +177,7 @@ func (e *Engine) Wipe(ctx context.Context, r Repo) (blobs, bytes int64, err erro
 			slog.Warn("remove local repository cache", "dir", d, "err", err)
 		}
 	}
+	e.dropPackRecords(r.ID)
 	return blobs, bytes, nil
 }
 

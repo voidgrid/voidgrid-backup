@@ -75,7 +75,7 @@ default.
 
 | Path | What it is | If you lose it |
 | --- | --- | --- |
-| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs | You have to add repositories and jobs again. The backups themselves are safe in the repositories, if you still have their passwords. |
+| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs, checksums of the packs uploaded | You have to add repositories and jobs again. The backups themselves are safe in the repositories, if you still have their passwords. |
 | `pki/ca.crt`, `pki/ca.key` | The CA every agent trusts | Every agent has to register again |
 | `pki/registry.crt`, `pki/registry.key` | Certificate of the agent registration listener; the registration token pins it | Recreated, which changes the token: update `VB_TOKEN` on agents that are not approved yet |
 | `pki/server.crt`, `pki/server.key` | The server's client certificate for talking to agents | Recreated from the CA |
@@ -405,6 +405,13 @@ the agent that runs Kopia's compaction and garbage collection.
   sizes after its next backup by an up-to-date agent, which reads them from the
   repository. An agent older than this setting can only create repositories
   with the default sizes.
+- **Checksums** on a repository's card is the number of packs whose size,
+  SHA-256 and MD5 the server has on record. They are taken while a pack is
+  uploaded, from the bytes before they leave the host, so they say what the
+  storage should have. Nothing is downloaded for them, and nothing compares them
+  with the storage yet. Packs uploaded before this was added, or by an older
+  agent, have none. The records are only in `catalog.db`; losing them does not
+  affect any backup.
 
 #### Using a repository from another agent
 

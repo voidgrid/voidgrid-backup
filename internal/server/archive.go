@@ -24,6 +24,7 @@ const (
 	archiveFeature     = "archive"
 	verifyPacksFeature = "verify-packs"
 	repoSizesFeature   = "repo-sizes"
+	packRecordsFeature = "pack-records"
 )
 
 // Archive backs a stack job's stack up a last time, pins the snapshot and marks the job archived with its schedule off. The
@@ -34,6 +35,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 		if !job.ArchivedAt.IsZero() {
 			return errors.New("this stack is already archived")
 		}
+		defer c.collectPackRecords(rctx, repo.ID, agent)
 		run.Summary = "archive stack " + job.Stack.Project
 		// Asked first: an older agent would back up and start the stack again.
 		ping, err := withAgentFrom(rctx, c, agent, browseTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.PingResponse, error) {
@@ -114,6 +116,7 @@ func (c *Controller) Unarchive(ctx context.Context, jobID string) error {
 	if job.ArchivedAt.IsZero() {
 		return errors.New("this job is not archived")
 	}
+	defer c.collectPackRecords(ctx, repo.ID, agent)
 	if _, err := c.pinSnapshot(ctx, repo, agent, job.ArchiveSnapshot, false); err != nil {
 		return fmt.Errorf("release the snapshot: %w", err)
 	}

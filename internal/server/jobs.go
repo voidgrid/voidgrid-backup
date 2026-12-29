@@ -447,6 +447,7 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 	if ferr := c.finishRun(ctx, run); ferr != nil {
 		slog.Error("record run", "job", job.Name, "err", ferr)
 	}
+	c.collectPackRecords(ctx, repo.ID, agent)
 	slog.Info("backup finished", "job", job.Name, "status", run.Status, "summary", run.Summary, "err", run.Error)
 	c.notifyOnFailure(context.WithoutCancel(ctx), job.Name, run)
 	return run, nil
