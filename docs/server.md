@@ -744,7 +744,8 @@ Archive a stack when you are about to remove it and want its data kept. On the
 section is on the agent's stacks page). Archiving:
 
 1. stops the stack and backs it up, including any database dumps;
-2. verifies that snapshot (not the rest of the repository);
+2. checks that snapshot: its file and folder listings can be read, and all
+   the data they refer to exists in storage. File contents are not read back;
 3. pins that snapshot, so retention never deletes it;
 4. turns the job's schedule off and leaves the stack stopped.
 
@@ -754,9 +755,11 @@ started again. Nothing on the host is deleted: removing the stack is up to you.
 Data mounts are ticked for you; system paths are not. Whatever you leave
 unticked is not in the archive. A dumped database keeps running while its dump
 is taken, so rely on the dump rather than on the copy of its files. If the
-server restarts during an archive the stack can be left stopped. An agent older
-than v0.9.0-beta.39 verifies the whole repository instead, which can take far
-longer on remote storage. The stack's agent must support archiving; upgrade older agents first.
+server restarts during an archive the stack can be left stopped. An agent
+older than v0.9.0-beta.39 checks every snapshot in the repository instead.
+**Verify** also reads a sample of the file contents; only a restore tests all
+of them, so restore one before deleting data you cannot afford to lose. The
+stack's agent must support archiving; upgrade older agents first.
 
 **Archived stacks** lists each one with its snapshot, repository, when it was
 last verified, and whether its containers are still on the host. **Restore**

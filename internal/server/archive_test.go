@@ -52,6 +52,9 @@ func TestArchiveStack(t *testing.T) {
 	if err != nil || run.Status != catalog.RunSuccess {
 		t.Fatalf("archive: %+v %v", run, err)
 	}
+	if !strings.Contains(run.Summary, "not read back") {
+		t.Fatalf("summary: %q", run.Summary)
+	}
 	if fake.State("app1") != "exited" {
 		t.Fatalf("the stack was not left stopped: %v", fake.Calls())
 	}
