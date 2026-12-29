@@ -14,6 +14,7 @@ import (
 // RepoStats is the space a repository occupies in its storage.
 type RepoStats struct {
 	StoredBytes, Blobs int64
+	PackBytes          int64 // the packs among StoredBytes
 	// Only for filesystem repositories; 0 otherwise.
 	FSTotal, FSAvail int64
 }
@@ -39,6 +40,9 @@ func (e *Engine) RepoStats(ctx context.Context, r Repo) (RepoStats, error) {
 		}
 		out.StoredBytes += bm.Length
 		out.Blobs++
+		if isPack(bm.BlobID) {
+			out.PackBytes += bm.Length
+		}
 		return nil
 	})
 	if err != nil {

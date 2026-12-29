@@ -31,6 +31,11 @@ func Start(t *testing.T) (port int, keyFile string) {
 // a local shell after shell has had the chance to change it. nil refuses them.
 func StartShell(t *testing.T, shell func(command string) string) (port int, keyFile string) {
 	t.Helper()
+	return start(t, shell, files)
+}
+
+func start(t *testing.T, shell func(command string) string, session func(ssh.Channel)) (port int, keyFile string) {
+	t.Helper()
 	_, hostPriv, _ := ed25519.GenerateKey(rand.Reader)
 	hostSigner, err := ssh.NewSignerFromKey(hostPriv)
 	if err != nil {
@@ -71,13 +76,47 @@ func StartShell(t *testing.T, shell func(command string) string) (port int, keyF
 			if err != nil {
 				return
 			}
-			go serve(c, cfg, shell)
+			go serve(c, cfg, shell, session)
 		}
 	}()
 	return lis.Addr().(*net.TCPAddr).Port, keyFile
 }
 
-func serve(c net.Conn, cfg *ssh.ServerConfig, shell func(string) string) {
+// StartSpace is a server with an empty file system in memory that says it has
+// this much space. nil does not say.
+func StartSpace(t *testing.T, space *sftp.StatVFS) (port int, keyFile string) {
+	t.Helper()
+	return start(t, nil, func(ch ssh.Channel) {
+		h := sftp.InMemHandler()
+		h.FileCmd = spaceCmd{h.FileCmd, space}
+		srv := sftp.NewRequestServer(ch, h)
+		_ = srv.Serve()
+		_ = srv.Close()
+	})
+}
+
+type spaceCmd struct {
+	sftp.FileCmder
+	space *sftp.StatVFS
+}
+
+func (s spaceCmd) StatVFS(*sftp.Request) (*sftp.StatVFS, error) {
+	if s.space == nil {
+		return nil, sftp.ErrSSHFxOpUnsupported
+	}
+	return s.space, nil
+}
+
+// files serves the local disk.
+func files(ch ssh.Channel) {
+	srv, err := sftp.NewServer(ch)
+	if err == nil {
+		_ = srv.Serve()
+		_ = srv.Close()
+	}
+}
+
+func serve(c net.Conn, cfg *ssh.ServerConfig, shell func(string) string, session func(ssh.Channel)) {
 	sc, chans, reqs, err := ssh.NewServerConn(c, cfg)
 	if err != nil {
 		_ = c.Close()
@@ -105,11 +144,7 @@ func serve(c net.Conn, cfg *ssh.ServerConfig, shell func(string) string) {
 				_ = req.Reply(ok, nil)
 				if ok {
 					go func() {
-						srv, err := sftp.NewServer(ch)
-						if err == nil {
-							_ = srv.Serve()
-							_ = srv.Close()
-						}
+						session(ch)
 						_ = ch.Close()
 					}()
 				}

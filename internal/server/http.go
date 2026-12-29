@@ -100,6 +100,7 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /costs/edit", u.saveCosts)
 	mux.HandleFunc("POST /costs/assign", u.assignCosts)
 	mux.HandleFunc("POST /costs/delete", u.deleteCosts)
+	mux.HandleFunc("POST /costs/measure", u.readAccount)
 	mux.HandleFunc("POST /repositories/{id}/verify/schedule", u.setVerifySchedule)
 	mux.HandleFunc("POST /repositories/{id}/verify/{run}/ack", u.ackVerify)
 	mux.HandleFunc("POST /repositories/{id}/takeover", u.takeOverMaintenance)

@@ -79,6 +79,11 @@ type Controller struct {
 	packLocks sync.Map
 	// noTraffic has the IDs of agents too old to count downloads.
 	noTraffic sync.Map
+	// readingFailures has a readingFailure per storage account.
+	readingFailures sync.Map
+	// statsMu serialises changes to saved RepoStats, and warnMu the check
+	// whether a storage account has to be warned about.
+	statsMu, warnMu sync.Mutex
 }
 
 // Auth is the server's own login, always present (see package webauth:

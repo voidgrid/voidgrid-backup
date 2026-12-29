@@ -474,6 +474,11 @@ func (c *Controller) notifyOnFailure(ctx context.Context, jobName string, run ca
 	if run.Trigger == "schedule" && run.Status == catalog.RunSuccess {
 		return
 	}
+	c.sendNotification(ctx, notify.Event{Job: jobName, Kind: run.Kind, Status: run.Status, Summary: run.Summary, Error: run.Error, JobID: run.JobID})
+}
+
+// sendNotification sends an event through every channel that is switched on.
+func (c *Controller) sendNotification(ctx context.Context, ev notify.Event) {
 	cfg, err := c.NotifyConfig(ctx)
 	if err != nil {
 		slog.Error("load notification settings", "err", err)
@@ -482,12 +487,11 @@ func (c *Controller) notifyOnFailure(ctx context.Context, jobName string, run ca
 	if !cfg.Enabled() {
 		return
 	}
-	ev := notify.Event{Job: jobName, Kind: run.Kind, Status: run.Status, Summary: run.Summary, Error: run.Error, JobID: run.JobID}
 	for _, r := range notify.Send(ctx, cfg, ev) {
 		if r.Err != nil {
-			slog.Error("notify", "job", jobName, "channel", r.Channel, "err", r.Err)
+			slog.Error("notify", "job", ev.Job, "channel", r.Channel, "err", r.Err)
 		} else {
-			slog.Info("notify", "job", jobName, "channel", r.Channel, "answer", r.Detail)
+			slog.Info("notify", "job", ev.Job, "channel", r.Channel, "answer", r.Detail)
 		}
 	}
 }

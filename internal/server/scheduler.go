@@ -94,7 +94,7 @@ func nextRun(schedule string, from time.Time) (time.Time, error) {
 	return sched.Next(from.In(time.Local)), nil
 }
 
-// Schedule starts due jobs, repository maintenance and verifies every tick
+// Schedule starts due jobs, repository maintenance, verifies and the daily readings of storage accounts every tick
 // until ctx ends.
 func (c *Controller) Schedule(ctx context.Context, tick time.Duration) {
 	t := time.NewTicker(tick)
@@ -105,6 +105,7 @@ func (c *Controller) Schedule(ctx context.Context, tick time.Duration) {
 		c.startDue(ctx, now)
 		c.startMaintenance(ctx, now)
 		c.startVerifies(ctx, now)
+		c.startReadings(ctx, now)
 		select {
 		case <-ctx.Done():
 			return

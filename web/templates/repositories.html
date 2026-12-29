@@ -103,15 +103,15 @@
         {{if .Jobs}}<form method="post" action="/repositories/{{.ID}}/maint-schedule">
           <h3>When maintenance runs</h3>
           <p class="hint">Maintenance is compaction and cleanup. It holds its agent like a backup, so jobs on that agent queue behind it.</p>
-          <label><input type="radio" name="mode" value="after" {{if ne .MaintSched.Mode "at"}}checked{{end}}> After the repository's jobs have finished (default). Waits until each scheduled job has run since the last cycle, at least 20 hours apart; a job that failed counts as having run.</label>
-          <label><input type="radio" name="mode" value="at" {{if eq .MaintSched.Mode "at"}}checked{{end}}> At a fixed time, whatever the jobs do (to run it before them, pick a time ahead of the first job). Cron, in the server's time zone: <input class="mono" name="cron" value="{{.MaintSched.Cron}}" placeholder="0 1 * * *"></label>
+          <label class="check"><input type="radio" name="mode" value="after" {{if ne .MaintSched.Mode "at"}}checked{{end}}> <span>After the repository's jobs have finished (default). Waits until each scheduled job has run since the last cycle, at least 20 hours apart; a job that failed counts as having run.</span></label>
+          <label class="check"><input type="radio" name="mode" value="at" {{if eq .MaintSched.Mode "at"}}checked{{end}}> <span>At a fixed time, whatever the jobs do (to run it before them, pick a time ahead of the first job). Cron, in the server's time zone: <input class="mono" name="cron" value="{{.MaintSched.Cron}}" placeholder="0 1 * * *"></span></label>
           <button class="plain" type="submit">Save</button>
         </form>{{end}}
         <form method="post" action="/repositories/{{.ID}}/verify/schedule">
           <h3>Verify on a schedule</h3>
           <p class="hint">Compares the checksums of everything in the repository, beside backups. It never does Read all data. A storage that cannot compute checksums has a share downloaded each time ({{.Verify.Percent}}% here).</p>
-          <label><input type="radio" name="mode" value="off" {{if not .Verify.Cron}}checked{{end}}> Off (default)</label>
-          <label><input type="radio" name="mode" value="at" {{if .Verify.Cron}}checked{{end}}> At these times. Cron, in the server's time zone; <span class="mono">0 12 * * 0</span> is Sundays at 12:00: <input class="mono" name="cron" value="{{if .Verify.Cron}}{{.Verify.Cron}}{{else}}0 12 * * 0{{end}}"></label>
+          <label class="check"><input type="radio" name="mode" value="off" {{if not .Verify.Cron}}checked{{end}}> <span>Off (default)</span></label>
+          <label class="check"><input type="radio" name="mode" value="at" {{if .Verify.Cron}}checked{{end}}> <span>At these times. Cron, in the server's time zone; <span class="mono">0 12 * * 0</span> is Sundays at 12:00: <input class="mono" name="cron" value="{{if .Verify.Cron}}{{.Verify.Cron}}{{else}}0 12 * * 0{{end}}"></span></label>
           <button class="plain" type="submit">Save</button>
         </form>
         <form method="post" action="/repositories/{{.ID}}/maintainer">
@@ -148,11 +148,11 @@
   <h2>SFTP connection limit</h2>
   <div class="card">
     <form class="grid" method="post" action="/settings/sftp-cap">
-      <p class="hint">Storage providers cap how many connections one account may hold open (a Hetzner Storage Box allows 10). Every backup, check, restore, maintenance run and repository measuring holds one connection to its SFTP host while it works, and further ones wait their turn instead of failing. Now: <strong>{{.SFTPCap.Describe}}</strong>.</p>
-      <label><input type="radio" name="mode" value="auto" {{if eq .SFTPCap.Mode "auto"}}checked{{end}}> Automatic: 10 on a Hetzner Storage Box (<span class="mono">*.your-storagebox.de</span>), no limit on other hosts.</label>
-      <label><input type="radio" name="mode" value="fixed" {{if eq .SFTPCap.Mode "fixed"}}checked{{end}}> At most <input name="n" type="number" min="1" max="1000" value="{{if .SFTPCap.N}}{{.SFTPCap.N}}{{else}}10{{end}}" style="width:5em"> connections to each SFTP host.</label>
-      <label><input type="radio" name="mode" value="off" {{if eq .SFTPCap.Mode "off"}}checked{{end}}> Off: never hold anything back.</label>
-      <div><button>Save</button></div>
+      <p class="hint wide">Storage providers cap how many connections one account may hold open (a Hetzner Storage Box allows 10). Every backup, check, restore, maintenance run and repository measuring holds one connection to its SFTP host while it works, and further ones wait their turn instead of failing. Now: <strong>{{.SFTPCap.Describe}}</strong>.</p>
+      <label class="check wide"><input type="radio" name="mode" value="auto" {{if eq .SFTPCap.Mode "auto"}}checked{{end}}> <span>Automatic: 10 on a Hetzner Storage Box (<span class="mono">*.your-storagebox.de</span>), no limit on other hosts.</span></label>
+      <label class="check wide"><input type="radio" name="mode" value="fixed" {{if eq .SFTPCap.Mode "fixed"}}checked{{end}}> <span>At most <input name="n" type="number" min="1" max="1000" value="{{if .SFTPCap.N}}{{.SFTPCap.N}}{{else}}10{{end}}" style="width:5em"> connections to each SFTP host.</span></label>
+      <label class="check wide"><input type="radio" name="mode" value="off" {{if eq .SFTPCap.Mode "off"}}checked{{end}}> <span>Off: never hold anything back.</span></label>
+      <div class="actions"><button>Save</button></div>
     </form>
   </div>
 

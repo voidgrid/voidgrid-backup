@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -19,14 +20,17 @@ import (
 type costRow struct {
 	catalog.StorageAccount
 	accountUse
-	Repos    []catalog.Repository
-	Month    string // storage for a month
-	Extra    string // downloads and requests so far this month
-	Missing  []string
-	Left     string // of the free downloads
-	PlanUsed int    // percent of a fixed plan, 0 when its size is not known
-	Newer    string // the date of newer shipped prices
-	NoCount  []string
+	Space   accountSpace
+	Bar     int // percent, at most 100
+	Other   int64
+	Graph   string // points of a line, 300 by 40
+	Repos   []catalog.Repository
+	Month   string // storage for a month
+	Extra   string // downloads and requests so far this month
+	Missing []string
+	Left    string // of the free downloads
+	Newer   string // the date of newer shipped prices
+	NoCount []string
 }
 
 type costsPage struct {
@@ -42,7 +46,7 @@ type costsPage struct {
 
 func (u *ui) costs(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	p := costsPage{base: u.newBase("Costs", "costs", r), Month: thisMonth()}
+	p := costsPage{base: u.newBase("Storage", "costs", r), Month: thisMonth()}
 	fail := func(err error) { http.Error(w, err.Error(), http.StatusInternalServerError) }
 	var err error
 	if p.Accounts, err = u.c.Catalog.ListStorageAccounts(ctx); err != nil {
@@ -130,11 +134,42 @@ func (u *ui) costRow(ctx context.Context, a catalog.StorageAccount, repos []cata
 	case free > 0:
 		row.Left = HumanBytes(max(free-row.Used.Down, 0)) + " of " + HumanBytes(free) + " free left"
 	}
-	if size := a.Prices.PlanBytes(); a.Prices.Kind == costs.Plan && size > 0 {
-		row.PlanUsed = max(int(float64(row.Stored)/float64(size)*100), 1)
+	if row.Space, err = u.c.accountSpace(ctx, a); err != nil {
+		return row, costs.Amount{}, err
 	}
+	row.Bar = min(int(row.Space.Percent()+0.5), 100)
+	if row.Space.Reported && row.Space.OursKnown {
+		row.Other = max(row.Space.Used-row.Stored, 0)
+	}
+	row.Graph = graph(a, row.Space)
 	row.Newer = newerPrices(a.Prices)
 	return row, month, nil
+}
+
+// graph draws the space used over the last 90 days, "" when there is little to
+// draw. Its top is the size, or the most used when that is not known.
+func graph(a catalog.StorageAccount, s accountSpace) string {
+	if len(s.Readings) < 2 {
+		return ""
+	}
+	top := s.Size
+	used := make([]int64, len(s.Readings))
+	for i, r := range s.Readings {
+		used[i] = a.Limits.Space(a.Prices, r).Used
+		if s.Size == 0 {
+			top = max(top, used[i])
+		}
+	}
+	if top <= 0 {
+		return ""
+	}
+	end := s.Readings[len(s.Readings)-1].At
+	var b strings.Builder
+	for i, r := range s.Readings {
+		x := 300 - end.Sub(r.At).Hours()/24/graphDays*300
+		fmt.Fprintf(&b, "%.1f,%.1f ", max(x, 0), 40-min(float64(used[i])/float64(top), 1)*40)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // newerPrices is the date of the shipped prices when it is after the saved ones.
@@ -189,6 +224,7 @@ func (u *ui) editCosts(w http.ResponseWriter, r *http.Request) {
 		p.Notice = "Filled in from " + s.Name + ", read " + s.Prices.Checked + ". Nothing is saved until you press Save."
 	}
 	p.Form = pricesForm(a.Name, a.Prices)
+	limitsForm(p.Form, a.Limits)
 	u.render(w, http.StatusOK, "costedit", p)
 }
 
@@ -226,6 +262,9 @@ func (u *ui) saveCosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Prices, err = pricesFromForm(f); err == nil {
+		a.Limits, err = limitsFromForm(f)
+	}
+	if err == nil {
 		a, err = u.c.saveAccount(ctx, a, false)
 	}
 	if err == nil && p.ID == "" {
@@ -240,7 +279,12 @@ func (u *ui) saveCosts(w http.ResponseWriter, r *http.Request) {
 		u.render(w, http.StatusBadRequest, "costedit", p)
 		return
 	}
-	redirectNotice(w, r, "/costs", "Saved the prices of "+a.Name+".")
+	go func(ctx context.Context) { // sending can take a while
+		if last, err := u.c.Catalog.ListReadings(ctx, a.ID, 1); err == nil && len(last) > 0 {
+			u.c.warnAccount(ctx, a.ID)
+		}
+	}(context.WithoutCancel(ctx))
+	redirectNotice(w, r, "/costs", "Saved "+a.Name+".")
 }
 
 // assignCosts puts a repository on an existing account, or on none.
@@ -344,6 +388,54 @@ func pricesFromForm(f url.Values) (costs.Prices, error) {
 		*v.to = n
 	}
 	return p, p.Validate()
+}
+
+func limitsForm(f url.Values, l costs.Limits) {
+	w := l.Levels()
+	f.Set("warn1", strconv.Itoa(w[0]))
+	f.Set("warn2", strconv.Itoa(w[1]))
+	f.Set("source", l.Source)
+	f.Set("budget", costs.MoneyText(l.Budget))
+	if l.SizeGB != 0 {
+		f.Set("size_gb", strconv.FormatInt(l.SizeGB, 10))
+	}
+}
+
+func limitsFromForm(f url.Values) (costs.Limits, error) {
+	l := costs.Limits{Source: f.Get("source")}
+	var err error
+	if l.Budget, err = costs.ParseMoney(f.Get("budget")); err != nil {
+		return l, fmt.Errorf("the budget: %w", err)
+	}
+	if s := strings.TrimSpace(f.Get("size_gb")); s != "" {
+		if l.SizeGB, err = strconv.ParseInt(s, 10, 64); err != nil {
+			return l, errors.New("the size limit must be a whole number")
+		}
+	}
+	for field, to := range map[string]*int{"warn1": &l.Warn1, "warn2": &l.Warn2} {
+		if s := strings.TrimSpace(f.Get(field)); s != "" {
+			if *to, err = strconv.Atoi(s); err != nil || *to < 1 {
+				return l, errors.New("the warning levels must be whole percentages from 1 to 100")
+			}
+		}
+	}
+	return l, l.Validate()
+}
+
+// readAccount measures an account now.
+func (u *ui) readAccount(w http.ResponseWriter, r *http.Request) {
+	a, err := u.c.Catalog.StorageAccount(r.Context(), r.FormValue("account"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := context.WithoutCancel(r.Context()) // listing a storage can outlive the request
+	go func() {
+		if err := u.c.ReadAccount(ctx, a.ID); err != nil && !errors.Is(err, ErrRunning) {
+			slog.Warn("read how full a storage account is", "account", a.Name, "err", err)
+		}
+	}()
+	redirectNotice(w, r, "/costs", "Measuring "+a.Name+". Reload the page in a moment.")
 }
 
 // repoCost is what a repository's card shows about costs.

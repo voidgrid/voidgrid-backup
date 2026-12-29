@@ -38,6 +38,21 @@ func (c *Controller) collectPackRecords(ctx context.Context, repoID string, agen
 	}
 }
 
+// collectAllPackRecords collects from everyone who may have written to repo.
+func (c *Controller) collectAllPackRecords(ctx context.Context, repoID string) {
+	c.collectPackRecords(ctx, repoID, serverAsAgent)
+	ids, err := c.Catalog.RepositoryAgents(ctx, repoID)
+	if err != nil {
+		slog.Warn("collect pack checksums", "repo", repoID, "err", err)
+		return
+	}
+	for _, id := range ids {
+		if a, err := c.Catalog.Agent(ctx, id); err == nil && a.LastError == "" {
+			c.collectPackRecords(ctx, repoID, a)
+		}
+	}
+}
+
 func (c *Controller) collectFromServer(ctx context.Context, repoID string) error {
 	if c.Engine == nil {
 		return nil

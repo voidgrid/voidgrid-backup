@@ -213,6 +213,8 @@ type verifier struct {
 	suspects []engine.PackInfo             // checksums that do not fit, to be read
 	gone     []string                      // listed, but not there when asked for
 
+	added              map[string]bool // packs that got their first record
+	addedBytes         int64
 	packs, unconfirmed int
 	size, bytesRead    int64
 	sampled            bool
@@ -223,7 +225,7 @@ type verifier struct {
 }
 
 func newVerifier(c *Controller, repo catalog.Repository, at catalog.Agent, key, snapshotID string) *verifier {
-	return &verifier{c: c, repo: repo, ops: packOps{c: c, at: at, repo: repo}, key: key, snapshotID: snapshotID, bad: map[string]string{}}
+	return &verifier{c: c, repo: repo, ops: packOps{c: c, at: at, repo: repo}, key: key, snapshotID: snapshotID, bad: map[string]string{}, added: map[string]bool{}}
 }
 
 func (v *verifier) run(ctx context.Context, readAll bool) error {
@@ -251,6 +253,7 @@ func (v *verifier) run(ctx context.Context, readAll bool) error {
 	}
 	v.problems = problems
 	check := v.compareListing(packs)
+	defer func() { v.c.packsNowRecorded(ctx, v.repo.ID, v.addedBytes) }()
 
 	switch {
 	case readAll:
@@ -289,6 +292,10 @@ func (v *verifier) run(ctx context.Context, readAll bool) error {
 	}
 	if err := v.tidyRecords(ctx, packs); err != nil {
 		return err
+	}
+	if v.snapshotID == "" {
+		v.c.storedAfterVerify(ctx, v.repo.ID, packs)
+		v.addedBytes = 0
 	}
 	v.findAffected(ctx)
 	return nil
@@ -435,7 +442,21 @@ func (v *verifier) compareETags(ctx context.Context, packs []engine.PackInfo) er
 	for _, p := range good {
 		checks = append(checks, catalog.PackCheck{ID: p.ID, Size: p.Size, ETag: p.ETag})
 	}
-	return v.c.Catalog.SavePackChecks(ctx, v.repo.ID, checks, time.Now())
+	return v.keepChecks(ctx, checks)
+}
+
+// keepChecks saves what was found out about packs.
+func (v *verifier) keepChecks(ctx context.Context, checks []catalog.PackCheck) error {
+	if err := v.c.Catalog.SavePackChecks(ctx, v.repo.ID, checks, time.Now()); err != nil {
+		return err
+	}
+	for _, p := range checks {
+		if _, known := v.recs[p.ID]; !known && !v.added[p.ID] {
+			v.added[p.ID] = true
+			v.addedBytes += p.Size
+		}
+	}
+	return nil
 }
 
 // setAsideProblems moves the packs an earlier verify found damaged inside to
@@ -530,7 +551,7 @@ func (v *verifier) save(ctx context.Context, packs []engine.PackInfo, sums []eng
 		}
 		checks = append(checks, check)
 	}
-	return v.c.Catalog.SavePackChecks(ctx, v.repo.ID, checks, time.Now())
+	return v.keepChecks(ctx, checks)
 }
 
 // judge says what is wrong with a pack, "" for nothing.

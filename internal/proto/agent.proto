@@ -72,6 +72,9 @@ service Agent {
   // Space a repository takes in its storage (all Kopia blobs). Lists every
   // blob, so it is O(blob count): meant to be run on demand and cached.
   rpc RepoStats(RepoStatsRequest) returns (RepoStatsResponse);
+  // The size and free space of the storage a repository is on, for an agent
+  // with "storage-space" in PingResponse.features. Nothing is listed.
+  rpc StorageSpace(StorageSpaceRequest) returns (StorageSpaceResponse);
 
   // Checksums of the packs this agent wrote to a repository, and the packs it
   // deleted, noted as it happened. They are handed out in a batch that stays
@@ -478,6 +481,18 @@ message RepoStatsResponse {
   // agent sees it. 0 when unknown (SFTP and S3 report no quota).
   int64 fs_total = 3;
   int64 fs_avail = 4;
+  // The packs among stored_bytes. 0 from an agent that does not tell.
+  int64 pack_bytes = 5;
+}
+
+message StorageSpaceRequest {
+  Repository repository = 1;
+}
+
+message StorageSpaceResponse {
+  // Of the whole storage, other files included. 0 when it does not say.
+  int64 total = 1;
+  int64 avail = 2;
 }
 
 message LogsRequest {

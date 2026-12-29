@@ -238,7 +238,11 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 		nl.Text, nl.Level = whenStr(next)+" · "+nextName, "ok"
 	}
 
-	p := statusPage{base: u.newBase("Status", "home", r), Lines: append(append([]statusLine{al, jl}, attn...), append(verifyLines, rl, nl)...)}
+	var storage []statusLine
+	if sl, ok := u.c.storageLine(ctx); ok {
+		storage = append(storage, sl)
+	}
+	p := statusPage{base: u.newBase("Status", "home", r), Lines: append(append([]statusLine{al, jl}, attn...), append(verifyLines, append(storage, rl, nl)...)...)}
 	p.Level = "ok"
 	attention := 0
 	for _, l := range p.Lines {

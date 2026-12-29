@@ -3138,8 +3138,10 @@ type RepoStatsResponse struct {
 	Blobs       int64                  `protobuf:"varint,2,opt,name=blobs,proto3" json:"blobs,omitempty"`
 	// Filesystem repositories only: the volume holding the repository, as the
 	// agent sees it. 0 when unknown (SFTP and S3 report no quota).
-	FsTotal       int64 `protobuf:"varint,3,opt,name=fs_total,json=fsTotal,proto3" json:"fs_total,omitempty"`
-	FsAvail       int64 `protobuf:"varint,4,opt,name=fs_avail,json=fsAvail,proto3" json:"fs_avail,omitempty"`
+	FsTotal int64 `protobuf:"varint,3,opt,name=fs_total,json=fsTotal,proto3" json:"fs_total,omitempty"`
+	FsAvail int64 `protobuf:"varint,4,opt,name=fs_avail,json=fsAvail,proto3" json:"fs_avail,omitempty"`
+	// The packs among stored_bytes. 0 from an agent that does not tell.
+	PackBytes     int64 `protobuf:"varint,5,opt,name=pack_bytes,json=packBytes,proto3" json:"pack_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3202,6 +3204,110 @@ func (x *RepoStatsResponse) GetFsAvail() int64 {
 	return 0
 }
 
+func (x *RepoStatsResponse) GetPackBytes() int64 {
+	if x != nil {
+		return x.PackBytes
+	}
+	return 0
+}
+
+type StorageSpaceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Repository    *Repository            `protobuf:"bytes,1,opt,name=repository,proto3" json:"repository,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StorageSpaceRequest) Reset() {
+	*x = StorageSpaceRequest{}
+	mi := &file_agent_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageSpaceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageSpaceRequest) ProtoMessage() {}
+
+func (x *StorageSpaceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StorageSpaceRequest.ProtoReflect.Descriptor instead.
+func (*StorageSpaceRequest) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *StorageSpaceRequest) GetRepository() *Repository {
+	if x != nil {
+		return x.Repository
+	}
+	return nil
+}
+
+type StorageSpaceResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Of the whole storage, other files included. 0 when it does not say.
+	Total         int64 `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
+	Avail         int64 `protobuf:"varint,2,opt,name=avail,proto3" json:"avail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StorageSpaceResponse) Reset() {
+	*x = StorageSpaceResponse{}
+	mi := &file_agent_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StorageSpaceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StorageSpaceResponse) ProtoMessage() {}
+
+func (x *StorageSpaceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StorageSpaceResponse.ProtoReflect.Descriptor instead.
+func (*StorageSpaceResponse) Descriptor() ([]byte, []int) {
+	return file_agent_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *StorageSpaceResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *StorageSpaceResponse) GetAvail() int64 {
+	if x != nil {
+		return x.Avail
+	}
+	return 0
+}
+
 type LogsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Lowest level to return, as a Go slog level: -4 debug, 0 info, 4 warn, 8 error.
@@ -3214,7 +3320,7 @@ type LogsRequest struct {
 
 func (x *LogsRequest) Reset() {
 	*x = LogsRequest{}
-	mi := &file_agent_proto_msgTypes[46]
+	mi := &file_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3226,7 +3332,7 @@ func (x *LogsRequest) String() string {
 func (*LogsRequest) ProtoMessage() {}
 
 func (x *LogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[46]
+	mi := &file_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3239,7 +3345,7 @@ func (x *LogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsRequest.ProtoReflect.Descriptor instead.
 func (*LogsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{46}
+	return file_agent_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *LogsRequest) GetMinLevel() int32 {
@@ -3270,7 +3376,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_agent_proto_msgTypes[47]
+	mi := &file_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3282,7 +3388,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[47]
+	mi := &file_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3295,7 +3401,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{47}
+	return file_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *LogEntry) GetSeq() uint64 {
@@ -3343,7 +3449,7 @@ type LogsResponse struct {
 
 func (x *LogsResponse) Reset() {
 	*x = LogsResponse{}
-	mi := &file_agent_proto_msgTypes[48]
+	mi := &file_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3355,7 +3461,7 @@ func (x *LogsResponse) String() string {
 func (*LogsResponse) ProtoMessage() {}
 
 func (x *LogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[48]
+	mi := &file_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3368,7 +3474,7 @@ func (x *LogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsResponse.ProtoReflect.Descriptor instead.
 func (*LogsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{48}
+	return file_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *LogsResponse) GetEntries() []*LogEntry {
@@ -3391,7 +3497,7 @@ type DeleteSnapshotRequest struct {
 
 func (x *DeleteSnapshotRequest) Reset() {
 	*x = DeleteSnapshotRequest{}
-	mi := &file_agent_proto_msgTypes[49]
+	mi := &file_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3403,7 +3509,7 @@ func (x *DeleteSnapshotRequest) String() string {
 func (*DeleteSnapshotRequest) ProtoMessage() {}
 
 func (x *DeleteSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[49]
+	mi := &file_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3416,7 +3522,7 @@ func (x *DeleteSnapshotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{49}
+	return file_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *DeleteSnapshotRequest) GetRepository() *Repository {
@@ -3448,7 +3554,7 @@ type DeleteSnapshotResponse struct {
 
 func (x *DeleteSnapshotResponse) Reset() {
 	*x = DeleteSnapshotResponse{}
-	mi := &file_agent_proto_msgTypes[50]
+	mi := &file_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3460,7 +3566,7 @@ func (x *DeleteSnapshotResponse) String() string {
 func (*DeleteSnapshotResponse) ProtoMessage() {}
 
 func (x *DeleteSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[50]
+	mi := &file_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3473,7 +3579,7 @@ func (x *DeleteSnapshotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{50}
+	return file_agent_proto_rawDescGZIP(), []int{52}
 }
 
 type WipeRepositoryRequest struct {
@@ -3485,7 +3591,7 @@ type WipeRepositoryRequest struct {
 
 func (x *WipeRepositoryRequest) Reset() {
 	*x = WipeRepositoryRequest{}
-	mi := &file_agent_proto_msgTypes[51]
+	mi := &file_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3497,7 +3603,7 @@ func (x *WipeRepositoryRequest) String() string {
 func (*WipeRepositoryRequest) ProtoMessage() {}
 
 func (x *WipeRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[51]
+	mi := &file_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3510,7 +3616,7 @@ func (x *WipeRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WipeRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*WipeRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{51}
+	return file_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *WipeRepositoryRequest) GetRepository() *Repository {
@@ -3530,7 +3636,7 @@ type WipeRepositoryResponse struct {
 
 func (x *WipeRepositoryResponse) Reset() {
 	*x = WipeRepositoryResponse{}
-	mi := &file_agent_proto_msgTypes[52]
+	mi := &file_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3542,7 +3648,7 @@ func (x *WipeRepositoryResponse) String() string {
 func (*WipeRepositoryResponse) ProtoMessage() {}
 
 func (x *WipeRepositoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[52]
+	mi := &file_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3555,7 +3661,7 @@ func (x *WipeRepositoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WipeRepositoryResponse.ProtoReflect.Descriptor instead.
 func (*WipeRepositoryResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{52}
+	return file_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *WipeRepositoryResponse) GetBlobs() int64 {
@@ -3581,7 +3687,7 @@ type TestRepositoryRequest struct {
 
 func (x *TestRepositoryRequest) Reset() {
 	*x = TestRepositoryRequest{}
-	mi := &file_agent_proto_msgTypes[53]
+	mi := &file_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3593,7 +3699,7 @@ func (x *TestRepositoryRequest) String() string {
 func (*TestRepositoryRequest) ProtoMessage() {}
 
 func (x *TestRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[53]
+	mi := &file_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3606,7 +3712,7 @@ func (x *TestRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*TestRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{53}
+	return file_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *TestRepositoryRequest) GetRepository() *Repository {
@@ -3630,7 +3736,7 @@ type TestRepositoryResponse struct {
 
 func (x *TestRepositoryResponse) Reset() {
 	*x = TestRepositoryResponse{}
-	mi := &file_agent_proto_msgTypes[54]
+	mi := &file_agent_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3642,7 +3748,7 @@ func (x *TestRepositoryResponse) String() string {
 func (*TestRepositoryResponse) ProtoMessage() {}
 
 func (x *TestRepositoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[54]
+	mi := &file_agent_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3655,7 +3761,7 @@ func (x *TestRepositoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRepositoryResponse.ProtoReflect.Descriptor instead.
 func (*TestRepositoryResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{54}
+	return file_agent_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *TestRepositoryResponse) GetWarnings() []string {
@@ -3690,7 +3796,7 @@ type TakeMaintenanceRequest struct {
 
 func (x *TakeMaintenanceRequest) Reset() {
 	*x = TakeMaintenanceRequest{}
-	mi := &file_agent_proto_msgTypes[55]
+	mi := &file_agent_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3702,7 +3808,7 @@ func (x *TakeMaintenanceRequest) String() string {
 func (*TakeMaintenanceRequest) ProtoMessage() {}
 
 func (x *TakeMaintenanceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[55]
+	mi := &file_agent_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3715,7 +3821,7 @@ func (x *TakeMaintenanceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeMaintenanceRequest.ProtoReflect.Descriptor instead.
 func (*TakeMaintenanceRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{55}
+	return file_agent_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *TakeMaintenanceRequest) GetRepository() *Repository {
@@ -3733,7 +3839,7 @@ type TakeMaintenanceResponse struct {
 
 func (x *TakeMaintenanceResponse) Reset() {
 	*x = TakeMaintenanceResponse{}
-	mi := &file_agent_proto_msgTypes[56]
+	mi := &file_agent_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3745,7 +3851,7 @@ func (x *TakeMaintenanceResponse) String() string {
 func (*TakeMaintenanceResponse) ProtoMessage() {}
 
 func (x *TakeMaintenanceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[56]
+	mi := &file_agent_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3758,7 +3864,7 @@ func (x *TakeMaintenanceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakeMaintenanceResponse.ProtoReflect.Descriptor instead.
 func (*TakeMaintenanceResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{56}
+	return file_agent_proto_rawDescGZIP(), []int{58}
 }
 
 type MoveRepositoryRequest struct {
@@ -3773,7 +3879,7 @@ type MoveRepositoryRequest struct {
 
 func (x *MoveRepositoryRequest) Reset() {
 	*x = MoveRepositoryRequest{}
-	mi := &file_agent_proto_msgTypes[57]
+	mi := &file_agent_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3785,7 +3891,7 @@ func (x *MoveRepositoryRequest) String() string {
 func (*MoveRepositoryRequest) ProtoMessage() {}
 
 func (x *MoveRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[57]
+	mi := &file_agent_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3798,7 +3904,7 @@ func (x *MoveRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*MoveRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{57}
+	return file_agent_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *MoveRepositoryRequest) GetRepository() *Repository {
@@ -3823,7 +3929,7 @@ type MoveRepositoryResponse struct {
 
 func (x *MoveRepositoryResponse) Reset() {
 	*x = MoveRepositoryResponse{}
-	mi := &file_agent_proto_msgTypes[58]
+	mi := &file_agent_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3835,7 +3941,7 @@ func (x *MoveRepositoryResponse) String() string {
 func (*MoveRepositoryResponse) ProtoMessage() {}
 
 func (x *MoveRepositoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[58]
+	mi := &file_agent_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3848,7 +3954,7 @@ func (x *MoveRepositoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveRepositoryResponse.ProtoReflect.Descriptor instead.
 func (*MoveRepositoryResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{58}
+	return file_agent_proto_rawDescGZIP(), []int{60}
 }
 
 type MaintainRequest struct {
@@ -3860,7 +3966,7 @@ type MaintainRequest struct {
 
 func (x *MaintainRequest) Reset() {
 	*x = MaintainRequest{}
-	mi := &file_agent_proto_msgTypes[59]
+	mi := &file_agent_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3872,7 +3978,7 @@ func (x *MaintainRequest) String() string {
 func (*MaintainRequest) ProtoMessage() {}
 
 func (x *MaintainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[59]
+	mi := &file_agent_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3885,7 +3991,7 @@ func (x *MaintainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MaintainRequest.ProtoReflect.Descriptor instead.
 func (*MaintainRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{59}
+	return file_agent_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *MaintainRequest) GetRepository() *Repository {
@@ -3910,7 +4016,7 @@ type MaintainResponse struct {
 
 func (x *MaintainResponse) Reset() {
 	*x = MaintainResponse{}
-	mi := &file_agent_proto_msgTypes[60]
+	mi := &file_agent_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3922,7 +4028,7 @@ func (x *MaintainResponse) String() string {
 func (*MaintainResponse) ProtoMessage() {}
 
 func (x *MaintainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[60]
+	mi := &file_agent_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3935,7 +4041,7 @@ func (x *MaintainResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MaintainResponse.ProtoReflect.Descriptor instead.
 func (*MaintainResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{60}
+	return file_agent_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *MaintainResponse) GetRan() bool {
@@ -3970,7 +4076,7 @@ type ProgressRequest struct {
 
 func (x *ProgressRequest) Reset() {
 	*x = ProgressRequest{}
-	mi := &file_agent_proto_msgTypes[61]
+	mi := &file_agent_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3982,7 +4088,7 @@ func (x *ProgressRequest) String() string {
 func (*ProgressRequest) ProtoMessage() {}
 
 func (x *ProgressRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[61]
+	mi := &file_agent_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3995,7 +4101,7 @@ func (x *ProgressRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressRequest.ProtoReflect.Descriptor instead.
 func (*ProgressRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{61}
+	return file_agent_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ProgressRequest) GetOpId() string {
@@ -4027,7 +4133,7 @@ type ProgressResponse struct {
 
 func (x *ProgressResponse) Reset() {
 	*x = ProgressResponse{}
-	mi := &file_agent_proto_msgTypes[62]
+	mi := &file_agent_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4039,7 +4145,7 @@ func (x *ProgressResponse) String() string {
 func (*ProgressResponse) ProtoMessage() {}
 
 func (x *ProgressResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[62]
+	mi := &file_agent_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4052,7 +4158,7 @@ func (x *ProgressResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressResponse.ProtoReflect.Descriptor instead.
 func (*ProgressResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{62}
+	return file_agent_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ProgressResponse) GetRunning() bool {
@@ -4133,7 +4239,7 @@ type TrafficRequest struct {
 
 func (x *TrafficRequest) Reset() {
 	*x = TrafficRequest{}
-	mi := &file_agent_proto_msgTypes[63]
+	mi := &file_agent_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4145,7 +4251,7 @@ func (x *TrafficRequest) String() string {
 func (*TrafficRequest) ProtoMessage() {}
 
 func (x *TrafficRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[63]
+	mi := &file_agent_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4158,7 +4264,7 @@ func (x *TrafficRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficRequest.ProtoReflect.Descriptor instead.
 func (*TrafficRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{63}
+	return file_agent_proto_rawDescGZIP(), []int{65}
 }
 
 type TrafficResponse struct {
@@ -4172,7 +4278,7 @@ type TrafficResponse struct {
 
 func (x *TrafficResponse) Reset() {
 	*x = TrafficResponse{}
-	mi := &file_agent_proto_msgTypes[64]
+	mi := &file_agent_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4184,7 +4290,7 @@ func (x *TrafficResponse) String() string {
 func (*TrafficResponse) ProtoMessage() {}
 
 func (x *TrafficResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[64]
+	mi := &file_agent_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4197,7 +4303,7 @@ func (x *TrafficResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficResponse.ProtoReflect.Descriptor instead.
 func (*TrafficResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{64}
+	return file_agent_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *TrafficResponse) GetEpoch() string {
@@ -4229,7 +4335,7 @@ type TrafficMonth struct {
 
 func (x *TrafficMonth) Reset() {
 	*x = TrafficMonth{}
-	mi := &file_agent_proto_msgTypes[65]
+	mi := &file_agent_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4241,7 +4347,7 @@ func (x *TrafficMonth) String() string {
 func (*TrafficMonth) ProtoMessage() {}
 
 func (x *TrafficMonth) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[65]
+	mi := &file_agent_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4254,7 +4360,7 @@ func (x *TrafficMonth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrafficMonth.ProtoReflect.Descriptor instead.
 func (*TrafficMonth) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{65}
+	return file_agent_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *TrafficMonth) GetRepositoryId() string {
@@ -4303,7 +4409,7 @@ type TakePackRecordsRequest struct {
 
 func (x *TakePackRecordsRequest) Reset() {
 	*x = TakePackRecordsRequest{}
-	mi := &file_agent_proto_msgTypes[66]
+	mi := &file_agent_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4315,7 +4421,7 @@ func (x *TakePackRecordsRequest) String() string {
 func (*TakePackRecordsRequest) ProtoMessage() {}
 
 func (x *TakePackRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[66]
+	mi := &file_agent_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4328,7 +4434,7 @@ func (x *TakePackRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakePackRecordsRequest.ProtoReflect.Descriptor instead.
 func (*TakePackRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{66}
+	return file_agent_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *TakePackRecordsRequest) GetRepositoryId() string {
@@ -4358,7 +4464,7 @@ type TakePackRecordsResponse struct {
 
 func (x *TakePackRecordsResponse) Reset() {
 	*x = TakePackRecordsResponse{}
-	mi := &file_agent_proto_msgTypes[67]
+	mi := &file_agent_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4370,7 +4476,7 @@ func (x *TakePackRecordsResponse) String() string {
 func (*TakePackRecordsResponse) ProtoMessage() {}
 
 func (x *TakePackRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[67]
+	mi := &file_agent_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4383,7 +4489,7 @@ func (x *TakePackRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TakePackRecordsResponse.ProtoReflect.Descriptor instead.
 func (*TakePackRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{67}
+	return file_agent_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *TakePackRecordsResponse) GetBatch() string {
@@ -4422,7 +4528,7 @@ type PackRecord struct {
 
 func (x *PackRecord) Reset() {
 	*x = PackRecord{}
-	mi := &file_agent_proto_msgTypes[68]
+	mi := &file_agent_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4434,7 +4540,7 @@ func (x *PackRecord) String() string {
 func (*PackRecord) ProtoMessage() {}
 
 func (x *PackRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[68]
+	mi := &file_agent_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4447,7 +4553,7 @@ func (x *PackRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackRecord.ProtoReflect.Descriptor instead.
 func (*PackRecord) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{68}
+	return file_agent_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *PackRecord) GetId() string {
@@ -4502,7 +4608,7 @@ type AckPackRecordsRequest struct {
 
 func (x *AckPackRecordsRequest) Reset() {
 	*x = AckPackRecordsRequest{}
-	mi := &file_agent_proto_msgTypes[69]
+	mi := &file_agent_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4514,7 +4620,7 @@ func (x *AckPackRecordsRequest) String() string {
 func (*AckPackRecordsRequest) ProtoMessage() {}
 
 func (x *AckPackRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[69]
+	mi := &file_agent_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4527,7 +4633,7 @@ func (x *AckPackRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckPackRecordsRequest.ProtoReflect.Descriptor instead.
 func (*AckPackRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{69}
+	return file_agent_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *AckPackRecordsRequest) GetRepositoryId() string {
@@ -4552,7 +4658,7 @@ type AckPackRecordsResponse struct {
 
 func (x *AckPackRecordsResponse) Reset() {
 	*x = AckPackRecordsResponse{}
-	mi := &file_agent_proto_msgTypes[70]
+	mi := &file_agent_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4564,7 +4670,7 @@ func (x *AckPackRecordsResponse) String() string {
 func (*AckPackRecordsResponse) ProtoMessage() {}
 
 func (x *AckPackRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[70]
+	mi := &file_agent_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4577,7 +4683,7 @@ func (x *AckPackRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AckPackRecordsResponse.ProtoReflect.Descriptor instead.
 func (*AckPackRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{70}
+	return file_agent_proto_rawDescGZIP(), []int{72}
 }
 
 type ListPacksRequest struct {
@@ -4591,7 +4697,7 @@ type ListPacksRequest struct {
 
 func (x *ListPacksRequest) Reset() {
 	*x = ListPacksRequest{}
-	mi := &file_agent_proto_msgTypes[71]
+	mi := &file_agent_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4603,7 +4709,7 @@ func (x *ListPacksRequest) String() string {
 func (*ListPacksRequest) ProtoMessage() {}
 
 func (x *ListPacksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[71]
+	mi := &file_agent_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4616,7 +4722,7 @@ func (x *ListPacksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPacksRequest.ProtoReflect.Descriptor instead.
 func (*ListPacksRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{71}
+	return file_agent_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ListPacksRequest) GetRepository() *Repository {
@@ -4644,7 +4750,7 @@ type ListPacksResponse struct {
 
 func (x *ListPacksResponse) Reset() {
 	*x = ListPacksResponse{}
-	mi := &file_agent_proto_msgTypes[72]
+	mi := &file_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4656,7 +4762,7 @@ func (x *ListPacksResponse) String() string {
 func (*ListPacksResponse) ProtoMessage() {}
 
 func (x *ListPacksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[72]
+	mi := &file_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4669,7 +4775,7 @@ func (x *ListPacksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPacksResponse.ProtoReflect.Descriptor instead.
 func (*ListPacksResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{72}
+	return file_agent_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ListPacksResponse) GetPacks() []*PackInfo {
@@ -4700,7 +4806,7 @@ type PackInfo struct {
 
 func (x *PackInfo) Reset() {
 	*x = PackInfo{}
-	mi := &file_agent_proto_msgTypes[73]
+	mi := &file_agent_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4712,7 +4818,7 @@ func (x *PackInfo) String() string {
 func (*PackInfo) ProtoMessage() {}
 
 func (x *PackInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[73]
+	mi := &file_agent_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4725,7 +4831,7 @@ func (x *PackInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackInfo.ProtoReflect.Descriptor instead.
 func (*PackInfo) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{73}
+	return file_agent_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *PackInfo) GetId() string {
@@ -4784,7 +4890,7 @@ type PackSum struct {
 
 func (x *PackSum) Reset() {
 	*x = PackSum{}
-	mi := &file_agent_proto_msgTypes[74]
+	mi := &file_agent_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4796,7 +4902,7 @@ func (x *PackSum) String() string {
 func (*PackSum) ProtoMessage() {}
 
 func (x *PackSum) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[74]
+	mi := &file_agent_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4809,7 +4915,7 @@ func (x *PackSum) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackSum.ProtoReflect.Descriptor instead.
 func (*PackSum) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{74}
+	return file_agent_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *PackSum) GetId() string {
@@ -4864,7 +4970,7 @@ type HashPacksRequest struct {
 
 func (x *HashPacksRequest) Reset() {
 	*x = HashPacksRequest{}
-	mi := &file_agent_proto_msgTypes[75]
+	mi := &file_agent_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4876,7 +4982,7 @@ func (x *HashPacksRequest) String() string {
 func (*HashPacksRequest) ProtoMessage() {}
 
 func (x *HashPacksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[75]
+	mi := &file_agent_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4889,7 +4995,7 @@ func (x *HashPacksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HashPacksRequest.ProtoReflect.Descriptor instead.
 func (*HashPacksRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{75}
+	return file_agent_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *HashPacksRequest) GetRepository() *Repository {
@@ -4916,7 +5022,7 @@ type HashPacksResponse struct {
 
 func (x *HashPacksResponse) Reset() {
 	*x = HashPacksResponse{}
-	mi := &file_agent_proto_msgTypes[76]
+	mi := &file_agent_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4928,7 +5034,7 @@ func (x *HashPacksResponse) String() string {
 func (*HashPacksResponse) ProtoMessage() {}
 
 func (x *HashPacksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[76]
+	mi := &file_agent_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4941,7 +5047,7 @@ func (x *HashPacksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HashPacksResponse.ProtoReflect.Descriptor instead.
 func (*HashPacksResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{76}
+	return file_agent_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *HashPacksResponse) GetSums() []*PackSum {
@@ -4968,7 +5074,7 @@ type ReadPacksRequest struct {
 
 func (x *ReadPacksRequest) Reset() {
 	*x = ReadPacksRequest{}
-	mi := &file_agent_proto_msgTypes[77]
+	mi := &file_agent_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4980,7 +5086,7 @@ func (x *ReadPacksRequest) String() string {
 func (*ReadPacksRequest) ProtoMessage() {}
 
 func (x *ReadPacksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[77]
+	mi := &file_agent_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4993,7 +5099,7 @@ func (x *ReadPacksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPacksRequest.ProtoReflect.Descriptor instead.
 func (*ReadPacksRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{77}
+	return file_agent_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ReadPacksRequest) GetRepository() *Repository {
@@ -5019,7 +5125,7 @@ type ReadPacksResponse struct {
 
 func (x *ReadPacksResponse) Reset() {
 	*x = ReadPacksResponse{}
-	mi := &file_agent_proto_msgTypes[78]
+	mi := &file_agent_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5031,7 +5137,7 @@ func (x *ReadPacksResponse) String() string {
 func (*ReadPacksResponse) ProtoMessage() {}
 
 func (x *ReadPacksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[78]
+	mi := &file_agent_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5044,7 +5150,7 @@ func (x *ReadPacksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadPacksResponse.ProtoReflect.Descriptor instead.
 func (*ReadPacksResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{78}
+	return file_agent_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *ReadPacksResponse) GetSums() []*PackSum {
@@ -5064,7 +5170,7 @@ type PackUsersRequest struct {
 
 func (x *PackUsersRequest) Reset() {
 	*x = PackUsersRequest{}
-	mi := &file_agent_proto_msgTypes[79]
+	mi := &file_agent_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5076,7 +5182,7 @@ func (x *PackUsersRequest) String() string {
 func (*PackUsersRequest) ProtoMessage() {}
 
 func (x *PackUsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[79]
+	mi := &file_agent_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5089,7 +5195,7 @@ func (x *PackUsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackUsersRequest.ProtoReflect.Descriptor instead.
 func (*PackUsersRequest) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{79}
+	return file_agent_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *PackUsersRequest) GetRepository() *Repository {
@@ -5115,7 +5221,7 @@ type PackUsersResponse struct {
 
 func (x *PackUsersResponse) Reset() {
 	*x = PackUsersResponse{}
-	mi := &file_agent_proto_msgTypes[80]
+	mi := &file_agent_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5127,7 +5233,7 @@ func (x *PackUsersResponse) String() string {
 func (*PackUsersResponse) ProtoMessage() {}
 
 func (x *PackUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[80]
+	mi := &file_agent_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5140,7 +5246,7 @@ func (x *PackUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackUsersResponse.ProtoReflect.Descriptor instead.
 func (*PackUsersResponse) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{80}
+	return file_agent_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *PackUsersResponse) GetUsers() []*PackUser {
@@ -5163,7 +5269,7 @@ type PackUser struct {
 
 func (x *PackUser) Reset() {
 	*x = PackUser{}
-	mi := &file_agent_proto_msgTypes[81]
+	mi := &file_agent_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5175,7 +5281,7 @@ func (x *PackUser) String() string {
 func (*PackUser) ProtoMessage() {}
 
 func (x *PackUser) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_proto_msgTypes[81]
+	mi := &file_agent_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5188,7 +5294,7 @@ func (x *PackUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PackUser.ProtoReflect.Descriptor instead.
 func (*PackUser) Descriptor() ([]byte, []int) {
-	return file_agent_proto_rawDescGZIP(), []int{81}
+	return file_agent_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *PackUser) GetSnapshotId() string {
@@ -5518,12 +5624,21 @@ const file_agent_proto_rawDesc = "" +
 	"\x10RepoStatsRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
-	"repository\"\x82\x01\n" +
+	"repository\"\xa1\x01\n" +
 	"\x11RepoStatsResponse\x12!\n" +
 	"\fstored_bytes\x18\x01 \x01(\x03R\vstoredBytes\x12\x14\n" +
 	"\x05blobs\x18\x02 \x01(\x03R\x05blobs\x12\x19\n" +
 	"\bfs_total\x18\x03 \x01(\x03R\afsTotal\x12\x19\n" +
-	"\bfs_avail\x18\x04 \x01(\x03R\afsAvail\"@\n" +
+	"\bfs_avail\x18\x04 \x01(\x03R\afsAvail\x12\x1d\n" +
+	"\n" +
+	"pack_bytes\x18\x05 \x01(\x03R\tpackBytes\"Z\n" +
+	"\x13StorageSpaceRequest\x12C\n" +
+	"\n" +
+	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
+	"repository\"B\n" +
+	"\x14StorageSpaceResponse\x12\x14\n" +
+	"\x05total\x18\x01 \x01(\x03R\x05total\x12\x14\n" +
+	"\x05avail\x18\x02 \x01(\x03R\x05avail\"@\n" +
 	"\vLogsRequest\x12\x1b\n" +
 	"\tmin_level\x18\x01 \x01(\x05R\bminLevel\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\x7f\n" +
@@ -5673,7 +5788,7 @@ const file_agent_proto_rawDesc = "" +
 	"\x04path\x18\x03 \x01(\tR\x04path\x12\x1d\n" +
 	"\n" +
 	"start_unix\x18\x04 \x01(\x03R\tstartUnix\x12\x18\n" +
-	"\aexample\x18\x05 \x01(\tR\aexample2\x87\x1a\n" +
+	"\aexample\x18\x05 \x01(\tR\aexample2\xf4\x1a\n" +
 	"\x05Agent\x12S\n" +
 	"\x04Ping\x12$.voidgridbackup.agent.v1.PingRequest\x1a%.voidgridbackup.agent.v1.PingResponse\x12w\n" +
 	"\x10RenewCertificate\x120.voidgridbackup.agent.v1.RenewCertificateRequest\x1a1.voidgridbackup.agent.v1.RenewCertificateResponse\x12q\n" +
@@ -5700,7 +5815,8 @@ const file_agent_proto_rawDesc = "" +
 	"\x0fTakeMaintenance\x12/.voidgridbackup.agent.v1.TakeMaintenanceRequest\x1a0.voidgridbackup.agent.v1.TakeMaintenanceResponse\x12q\n" +
 	"\x0eMoveRepository\x12..voidgridbackup.agent.v1.MoveRepositoryRequest\x1a/.voidgridbackup.agent.v1.MoveRepositoryResponse\x12b\n" +
 	"\tPathUsage\x12).voidgridbackup.agent.v1.PathUsageRequest\x1a*.voidgridbackup.agent.v1.PathUsageResponse\x12b\n" +
-	"\tRepoStats\x12).voidgridbackup.agent.v1.RepoStatsRequest\x1a*.voidgridbackup.agent.v1.RepoStatsResponse\x12t\n" +
+	"\tRepoStats\x12).voidgridbackup.agent.v1.RepoStatsRequest\x1a*.voidgridbackup.agent.v1.RepoStatsResponse\x12k\n" +
+	"\fStorageSpace\x12,.voidgridbackup.agent.v1.StorageSpaceRequest\x1a-.voidgridbackup.agent.v1.StorageSpaceResponse\x12t\n" +
 	"\x0fTakePackRecords\x12/.voidgridbackup.agent.v1.TakePackRecordsRequest\x1a0.voidgridbackup.agent.v1.TakePackRecordsResponse\x12q\n" +
 	"\x0eAckPackRecords\x12..voidgridbackup.agent.v1.AckPackRecordsRequest\x1a/.voidgridbackup.agent.v1.AckPackRecordsResponse\x12\\\n" +
 	"\aTraffic\x12'.voidgridbackup.agent.v1.TrafficRequest\x1a(.voidgridbackup.agent.v1.TrafficResponse\x12b\n" +
@@ -5722,7 +5838,7 @@ func file_agent_proto_rawDescGZIP() []byte {
 	return file_agent_proto_rawDescData
 }
 
-var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
+var file_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 85)
 var file_agent_proto_goTypes = []any{
 	(*Repository)(nil),               // 0: voidgridbackup.agent.v1.Repository
 	(*InitRepositoryRequest)(nil),    // 1: voidgridbackup.agent.v1.InitRepositoryRequest
@@ -5770,43 +5886,45 @@ var file_agent_proto_goTypes = []any{
 	(*PathUsageResponse)(nil),        // 43: voidgridbackup.agent.v1.PathUsageResponse
 	(*RepoStatsRequest)(nil),         // 44: voidgridbackup.agent.v1.RepoStatsRequest
 	(*RepoStatsResponse)(nil),        // 45: voidgridbackup.agent.v1.RepoStatsResponse
-	(*LogsRequest)(nil),              // 46: voidgridbackup.agent.v1.LogsRequest
-	(*LogEntry)(nil),                 // 47: voidgridbackup.agent.v1.LogEntry
-	(*LogsResponse)(nil),             // 48: voidgridbackup.agent.v1.LogsResponse
-	(*DeleteSnapshotRequest)(nil),    // 49: voidgridbackup.agent.v1.DeleteSnapshotRequest
-	(*DeleteSnapshotResponse)(nil),   // 50: voidgridbackup.agent.v1.DeleteSnapshotResponse
-	(*WipeRepositoryRequest)(nil),    // 51: voidgridbackup.agent.v1.WipeRepositoryRequest
-	(*WipeRepositoryResponse)(nil),   // 52: voidgridbackup.agent.v1.WipeRepositoryResponse
-	(*TestRepositoryRequest)(nil),    // 53: voidgridbackup.agent.v1.TestRepositoryRequest
-	(*TestRepositoryResponse)(nil),   // 54: voidgridbackup.agent.v1.TestRepositoryResponse
-	(*TakeMaintenanceRequest)(nil),   // 55: voidgridbackup.agent.v1.TakeMaintenanceRequest
-	(*TakeMaintenanceResponse)(nil),  // 56: voidgridbackup.agent.v1.TakeMaintenanceResponse
-	(*MoveRepositoryRequest)(nil),    // 57: voidgridbackup.agent.v1.MoveRepositoryRequest
-	(*MoveRepositoryResponse)(nil),   // 58: voidgridbackup.agent.v1.MoveRepositoryResponse
-	(*MaintainRequest)(nil),          // 59: voidgridbackup.agent.v1.MaintainRequest
-	(*MaintainResponse)(nil),         // 60: voidgridbackup.agent.v1.MaintainResponse
-	(*ProgressRequest)(nil),          // 61: voidgridbackup.agent.v1.ProgressRequest
-	(*ProgressResponse)(nil),         // 62: voidgridbackup.agent.v1.ProgressResponse
-	(*TrafficRequest)(nil),           // 63: voidgridbackup.agent.v1.TrafficRequest
-	(*TrafficResponse)(nil),          // 64: voidgridbackup.agent.v1.TrafficResponse
-	(*TrafficMonth)(nil),             // 65: voidgridbackup.agent.v1.TrafficMonth
-	(*TakePackRecordsRequest)(nil),   // 66: voidgridbackup.agent.v1.TakePackRecordsRequest
-	(*TakePackRecordsResponse)(nil),  // 67: voidgridbackup.agent.v1.TakePackRecordsResponse
-	(*PackRecord)(nil),               // 68: voidgridbackup.agent.v1.PackRecord
-	(*AckPackRecordsRequest)(nil),    // 69: voidgridbackup.agent.v1.AckPackRecordsRequest
-	(*AckPackRecordsResponse)(nil),   // 70: voidgridbackup.agent.v1.AckPackRecordsResponse
-	(*ListPacksRequest)(nil),         // 71: voidgridbackup.agent.v1.ListPacksRequest
-	(*ListPacksResponse)(nil),        // 72: voidgridbackup.agent.v1.ListPacksResponse
-	(*PackInfo)(nil),                 // 73: voidgridbackup.agent.v1.PackInfo
-	(*PackSum)(nil),                  // 74: voidgridbackup.agent.v1.PackSum
-	(*HashPacksRequest)(nil),         // 75: voidgridbackup.agent.v1.HashPacksRequest
-	(*HashPacksResponse)(nil),        // 76: voidgridbackup.agent.v1.HashPacksResponse
-	(*ReadPacksRequest)(nil),         // 77: voidgridbackup.agent.v1.ReadPacksRequest
-	(*ReadPacksResponse)(nil),        // 78: voidgridbackup.agent.v1.ReadPacksResponse
-	(*PackUsersRequest)(nil),         // 79: voidgridbackup.agent.v1.PackUsersRequest
-	(*PackUsersResponse)(nil),        // 80: voidgridbackup.agent.v1.PackUsersResponse
-	(*PackUser)(nil),                 // 81: voidgridbackup.agent.v1.PackUser
-	nil,                              // 82: voidgridbackup.agent.v1.StackSpec.DumpsEntry
+	(*StorageSpaceRequest)(nil),      // 46: voidgridbackup.agent.v1.StorageSpaceRequest
+	(*StorageSpaceResponse)(nil),     // 47: voidgridbackup.agent.v1.StorageSpaceResponse
+	(*LogsRequest)(nil),              // 48: voidgridbackup.agent.v1.LogsRequest
+	(*LogEntry)(nil),                 // 49: voidgridbackup.agent.v1.LogEntry
+	(*LogsResponse)(nil),             // 50: voidgridbackup.agent.v1.LogsResponse
+	(*DeleteSnapshotRequest)(nil),    // 51: voidgridbackup.agent.v1.DeleteSnapshotRequest
+	(*DeleteSnapshotResponse)(nil),   // 52: voidgridbackup.agent.v1.DeleteSnapshotResponse
+	(*WipeRepositoryRequest)(nil),    // 53: voidgridbackup.agent.v1.WipeRepositoryRequest
+	(*WipeRepositoryResponse)(nil),   // 54: voidgridbackup.agent.v1.WipeRepositoryResponse
+	(*TestRepositoryRequest)(nil),    // 55: voidgridbackup.agent.v1.TestRepositoryRequest
+	(*TestRepositoryResponse)(nil),   // 56: voidgridbackup.agent.v1.TestRepositoryResponse
+	(*TakeMaintenanceRequest)(nil),   // 57: voidgridbackup.agent.v1.TakeMaintenanceRequest
+	(*TakeMaintenanceResponse)(nil),  // 58: voidgridbackup.agent.v1.TakeMaintenanceResponse
+	(*MoveRepositoryRequest)(nil),    // 59: voidgridbackup.agent.v1.MoveRepositoryRequest
+	(*MoveRepositoryResponse)(nil),   // 60: voidgridbackup.agent.v1.MoveRepositoryResponse
+	(*MaintainRequest)(nil),          // 61: voidgridbackup.agent.v1.MaintainRequest
+	(*MaintainResponse)(nil),         // 62: voidgridbackup.agent.v1.MaintainResponse
+	(*ProgressRequest)(nil),          // 63: voidgridbackup.agent.v1.ProgressRequest
+	(*ProgressResponse)(nil),         // 64: voidgridbackup.agent.v1.ProgressResponse
+	(*TrafficRequest)(nil),           // 65: voidgridbackup.agent.v1.TrafficRequest
+	(*TrafficResponse)(nil),          // 66: voidgridbackup.agent.v1.TrafficResponse
+	(*TrafficMonth)(nil),             // 67: voidgridbackup.agent.v1.TrafficMonth
+	(*TakePackRecordsRequest)(nil),   // 68: voidgridbackup.agent.v1.TakePackRecordsRequest
+	(*TakePackRecordsResponse)(nil),  // 69: voidgridbackup.agent.v1.TakePackRecordsResponse
+	(*PackRecord)(nil),               // 70: voidgridbackup.agent.v1.PackRecord
+	(*AckPackRecordsRequest)(nil),    // 71: voidgridbackup.agent.v1.AckPackRecordsRequest
+	(*AckPackRecordsResponse)(nil),   // 72: voidgridbackup.agent.v1.AckPackRecordsResponse
+	(*ListPacksRequest)(nil),         // 73: voidgridbackup.agent.v1.ListPacksRequest
+	(*ListPacksResponse)(nil),        // 74: voidgridbackup.agent.v1.ListPacksResponse
+	(*PackInfo)(nil),                 // 75: voidgridbackup.agent.v1.PackInfo
+	(*PackSum)(nil),                  // 76: voidgridbackup.agent.v1.PackSum
+	(*HashPacksRequest)(nil),         // 77: voidgridbackup.agent.v1.HashPacksRequest
+	(*HashPacksResponse)(nil),        // 78: voidgridbackup.agent.v1.HashPacksResponse
+	(*ReadPacksRequest)(nil),         // 79: voidgridbackup.agent.v1.ReadPacksRequest
+	(*ReadPacksResponse)(nil),        // 80: voidgridbackup.agent.v1.ReadPacksResponse
+	(*PackUsersRequest)(nil),         // 81: voidgridbackup.agent.v1.PackUsersRequest
+	(*PackUsersResponse)(nil),        // 82: voidgridbackup.agent.v1.PackUsersResponse
+	(*PackUser)(nil),                 // 83: voidgridbackup.agent.v1.PackUser
+	nil,                              // 84: voidgridbackup.agent.v1.StackSpec.DumpsEntry
 }
 var file_agent_proto_depIdxs = []int32{
 	0,  // 0: voidgridbackup.agent.v1.InitRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
@@ -5825,7 +5943,7 @@ var file_agent_proto_depIdxs = []int32{
 	25, // 13: voidgridbackup.agent.v1.Service.mounts:type_name -> voidgridbackup.agent.v1.Mount
 	26, // 14: voidgridbackup.agent.v1.Stack.services:type_name -> voidgridbackup.agent.v1.Service
 	27, // 15: voidgridbackup.agent.v1.ListStacksResponse.stacks:type_name -> voidgridbackup.agent.v1.Stack
-	82, // 16: voidgridbackup.agent.v1.StackSpec.dumps:type_name -> voidgridbackup.agent.v1.StackSpec.DumpsEntry
+	84, // 16: voidgridbackup.agent.v1.StackSpec.dumps:type_name -> voidgridbackup.agent.v1.StackSpec.DumpsEntry
 	0,  // 17: voidgridbackup.agent.v1.RestoreStackRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
 	0,  // 18: voidgridbackup.agent.v1.ImportDumpRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
 	34, // 19: voidgridbackup.agent.v1.VM.disks:type_name -> voidgridbackup.agent.v1.VMDisk
@@ -5834,92 +5952,95 @@ var file_agent_proto_depIdxs = []int32{
 	0,  // 22: voidgridbackup.agent.v1.CheckRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
 	42, // 23: voidgridbackup.agent.v1.PathUsageResponse.usages:type_name -> voidgridbackup.agent.v1.PathUsage
 	0,  // 24: voidgridbackup.agent.v1.RepoStatsRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	47, // 25: voidgridbackup.agent.v1.LogsResponse.entries:type_name -> voidgridbackup.agent.v1.LogEntry
-	0,  // 26: voidgridbackup.agent.v1.DeleteSnapshotRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	0,  // 27: voidgridbackup.agent.v1.WipeRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	0,  // 28: voidgridbackup.agent.v1.TestRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	0,  // 29: voidgridbackup.agent.v1.TakeMaintenanceRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	0,  // 30: voidgridbackup.agent.v1.MoveRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	0,  // 31: voidgridbackup.agent.v1.MaintainRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	65, // 32: voidgridbackup.agent.v1.TrafficResponse.months:type_name -> voidgridbackup.agent.v1.TrafficMonth
-	68, // 33: voidgridbackup.agent.v1.TakePackRecordsResponse.records:type_name -> voidgridbackup.agent.v1.PackRecord
-	0,  // 34: voidgridbackup.agent.v1.ListPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	73, // 35: voidgridbackup.agent.v1.ListPacksResponse.packs:type_name -> voidgridbackup.agent.v1.PackInfo
-	0,  // 36: voidgridbackup.agent.v1.HashPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	74, // 37: voidgridbackup.agent.v1.HashPacksResponse.sums:type_name -> voidgridbackup.agent.v1.PackSum
-	0,  // 38: voidgridbackup.agent.v1.ReadPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	74, // 39: voidgridbackup.agent.v1.ReadPacksResponse.sums:type_name -> voidgridbackup.agent.v1.PackSum
-	0,  // 40: voidgridbackup.agent.v1.PackUsersRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
-	81, // 41: voidgridbackup.agent.v1.PackUsersResponse.users:type_name -> voidgridbackup.agent.v1.PackUser
-	16, // 42: voidgridbackup.agent.v1.Agent.Ping:input_type -> voidgridbackup.agent.v1.PingRequest
-	17, // 43: voidgridbackup.agent.v1.Agent.RenewCertificate:input_type -> voidgridbackup.agent.v1.RenewCertificateRequest
-	1,  // 44: voidgridbackup.agent.v1.Agent.InitRepository:input_type -> voidgridbackup.agent.v1.InitRepositoryRequest
-	4,  // 45: voidgridbackup.agent.v1.Agent.Backup:input_type -> voidgridbackup.agent.v1.BackupRequest
-	61, // 46: voidgridbackup.agent.v1.Agent.Progress:input_type -> voidgridbackup.agent.v1.ProgressRequest
-	8,  // 47: voidgridbackup.agent.v1.Agent.ListSnapshots:input_type -> voidgridbackup.agent.v1.ListSnapshotsRequest
-	11, // 48: voidgridbackup.agent.v1.Agent.ListDirectory:input_type -> voidgridbackup.agent.v1.ListDirectoryRequest
-	14, // 49: voidgridbackup.agent.v1.Agent.Restore:input_type -> voidgridbackup.agent.v1.RestoreRequest
-	20, // 50: voidgridbackup.agent.v1.Agent.StartContainers:input_type -> voidgridbackup.agent.v1.StartContainersRequest
-	22, // 51: voidgridbackup.agent.v1.Agent.PinSnapshot:input_type -> voidgridbackup.agent.v1.PinSnapshotRequest
-	24, // 52: voidgridbackup.agent.v1.Agent.ListStacks:input_type -> voidgridbackup.agent.v1.ListStacksRequest
-	30, // 53: voidgridbackup.agent.v1.Agent.RestoreStack:input_type -> voidgridbackup.agent.v1.RestoreStackRequest
-	31, // 54: voidgridbackup.agent.v1.Agent.ImportDump:input_type -> voidgridbackup.agent.v1.ImportDumpRequest
-	33, // 55: voidgridbackup.agent.v1.Agent.ListVMs:input_type -> voidgridbackup.agent.v1.ListVMsRequest
-	38, // 56: voidgridbackup.agent.v1.Agent.RestoreVM:input_type -> voidgridbackup.agent.v1.RestoreVMRequest
-	39, // 57: voidgridbackup.agent.v1.Agent.Check:input_type -> voidgridbackup.agent.v1.CheckRequest
-	49, // 58: voidgridbackup.agent.v1.Agent.DeleteSnapshot:input_type -> voidgridbackup.agent.v1.DeleteSnapshotRequest
-	51, // 59: voidgridbackup.agent.v1.Agent.WipeRepository:input_type -> voidgridbackup.agent.v1.WipeRepositoryRequest
-	59, // 60: voidgridbackup.agent.v1.Agent.Maintain:input_type -> voidgridbackup.agent.v1.MaintainRequest
-	53, // 61: voidgridbackup.agent.v1.Agent.TestRepository:input_type -> voidgridbackup.agent.v1.TestRepositoryRequest
-	55, // 62: voidgridbackup.agent.v1.Agent.TakeMaintenance:input_type -> voidgridbackup.agent.v1.TakeMaintenanceRequest
-	57, // 63: voidgridbackup.agent.v1.Agent.MoveRepository:input_type -> voidgridbackup.agent.v1.MoveRepositoryRequest
-	41, // 64: voidgridbackup.agent.v1.Agent.PathUsage:input_type -> voidgridbackup.agent.v1.PathUsageRequest
-	44, // 65: voidgridbackup.agent.v1.Agent.RepoStats:input_type -> voidgridbackup.agent.v1.RepoStatsRequest
-	66, // 66: voidgridbackup.agent.v1.Agent.TakePackRecords:input_type -> voidgridbackup.agent.v1.TakePackRecordsRequest
-	69, // 67: voidgridbackup.agent.v1.Agent.AckPackRecords:input_type -> voidgridbackup.agent.v1.AckPackRecordsRequest
-	63, // 68: voidgridbackup.agent.v1.Agent.Traffic:input_type -> voidgridbackup.agent.v1.TrafficRequest
-	71, // 69: voidgridbackup.agent.v1.Agent.ListPacks:input_type -> voidgridbackup.agent.v1.ListPacksRequest
-	75, // 70: voidgridbackup.agent.v1.Agent.HashPacks:input_type -> voidgridbackup.agent.v1.HashPacksRequest
-	77, // 71: voidgridbackup.agent.v1.Agent.ReadPacks:input_type -> voidgridbackup.agent.v1.ReadPacksRequest
-	79, // 72: voidgridbackup.agent.v1.Agent.PackUsers:input_type -> voidgridbackup.agent.v1.PackUsersRequest
-	46, // 73: voidgridbackup.agent.v1.Agent.Logs:input_type -> voidgridbackup.agent.v1.LogsRequest
-	19, // 74: voidgridbackup.agent.v1.Agent.Ping:output_type -> voidgridbackup.agent.v1.PingResponse
-	18, // 75: voidgridbackup.agent.v1.Agent.RenewCertificate:output_type -> voidgridbackup.agent.v1.RenewCertificateResponse
-	2,  // 76: voidgridbackup.agent.v1.Agent.InitRepository:output_type -> voidgridbackup.agent.v1.InitRepositoryResponse
-	7,  // 77: voidgridbackup.agent.v1.Agent.Backup:output_type -> voidgridbackup.agent.v1.BackupResponse
-	62, // 78: voidgridbackup.agent.v1.Agent.Progress:output_type -> voidgridbackup.agent.v1.ProgressResponse
-	10, // 79: voidgridbackup.agent.v1.Agent.ListSnapshots:output_type -> voidgridbackup.agent.v1.ListSnapshotsResponse
-	13, // 80: voidgridbackup.agent.v1.Agent.ListDirectory:output_type -> voidgridbackup.agent.v1.ListDirectoryResponse
-	15, // 81: voidgridbackup.agent.v1.Agent.Restore:output_type -> voidgridbackup.agent.v1.RestoreResponse
-	21, // 82: voidgridbackup.agent.v1.Agent.StartContainers:output_type -> voidgridbackup.agent.v1.StartContainersResponse
-	23, // 83: voidgridbackup.agent.v1.Agent.PinSnapshot:output_type -> voidgridbackup.agent.v1.PinSnapshotResponse
-	28, // 84: voidgridbackup.agent.v1.Agent.ListStacks:output_type -> voidgridbackup.agent.v1.ListStacksResponse
-	15, // 85: voidgridbackup.agent.v1.Agent.RestoreStack:output_type -> voidgridbackup.agent.v1.RestoreResponse
-	32, // 86: voidgridbackup.agent.v1.Agent.ImportDump:output_type -> voidgridbackup.agent.v1.ImportDumpResponse
-	36, // 87: voidgridbackup.agent.v1.Agent.ListVMs:output_type -> voidgridbackup.agent.v1.ListVMsResponse
-	15, // 88: voidgridbackup.agent.v1.Agent.RestoreVM:output_type -> voidgridbackup.agent.v1.RestoreResponse
-	40, // 89: voidgridbackup.agent.v1.Agent.Check:output_type -> voidgridbackup.agent.v1.CheckResponse
-	50, // 90: voidgridbackup.agent.v1.Agent.DeleteSnapshot:output_type -> voidgridbackup.agent.v1.DeleteSnapshotResponse
-	52, // 91: voidgridbackup.agent.v1.Agent.WipeRepository:output_type -> voidgridbackup.agent.v1.WipeRepositoryResponse
-	60, // 92: voidgridbackup.agent.v1.Agent.Maintain:output_type -> voidgridbackup.agent.v1.MaintainResponse
-	54, // 93: voidgridbackup.agent.v1.Agent.TestRepository:output_type -> voidgridbackup.agent.v1.TestRepositoryResponse
-	56, // 94: voidgridbackup.agent.v1.Agent.TakeMaintenance:output_type -> voidgridbackup.agent.v1.TakeMaintenanceResponse
-	58, // 95: voidgridbackup.agent.v1.Agent.MoveRepository:output_type -> voidgridbackup.agent.v1.MoveRepositoryResponse
-	43, // 96: voidgridbackup.agent.v1.Agent.PathUsage:output_type -> voidgridbackup.agent.v1.PathUsageResponse
-	45, // 97: voidgridbackup.agent.v1.Agent.RepoStats:output_type -> voidgridbackup.agent.v1.RepoStatsResponse
-	67, // 98: voidgridbackup.agent.v1.Agent.TakePackRecords:output_type -> voidgridbackup.agent.v1.TakePackRecordsResponse
-	70, // 99: voidgridbackup.agent.v1.Agent.AckPackRecords:output_type -> voidgridbackup.agent.v1.AckPackRecordsResponse
-	64, // 100: voidgridbackup.agent.v1.Agent.Traffic:output_type -> voidgridbackup.agent.v1.TrafficResponse
-	72, // 101: voidgridbackup.agent.v1.Agent.ListPacks:output_type -> voidgridbackup.agent.v1.ListPacksResponse
-	76, // 102: voidgridbackup.agent.v1.Agent.HashPacks:output_type -> voidgridbackup.agent.v1.HashPacksResponse
-	78, // 103: voidgridbackup.agent.v1.Agent.ReadPacks:output_type -> voidgridbackup.agent.v1.ReadPacksResponse
-	80, // 104: voidgridbackup.agent.v1.Agent.PackUsers:output_type -> voidgridbackup.agent.v1.PackUsersResponse
-	48, // 105: voidgridbackup.agent.v1.Agent.Logs:output_type -> voidgridbackup.agent.v1.LogsResponse
-	74, // [74:106] is the sub-list for method output_type
-	42, // [42:74] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	0,  // 25: voidgridbackup.agent.v1.StorageSpaceRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	49, // 26: voidgridbackup.agent.v1.LogsResponse.entries:type_name -> voidgridbackup.agent.v1.LogEntry
+	0,  // 27: voidgridbackup.agent.v1.DeleteSnapshotRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	0,  // 28: voidgridbackup.agent.v1.WipeRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	0,  // 29: voidgridbackup.agent.v1.TestRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	0,  // 30: voidgridbackup.agent.v1.TakeMaintenanceRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	0,  // 31: voidgridbackup.agent.v1.MoveRepositoryRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	0,  // 32: voidgridbackup.agent.v1.MaintainRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	67, // 33: voidgridbackup.agent.v1.TrafficResponse.months:type_name -> voidgridbackup.agent.v1.TrafficMonth
+	70, // 34: voidgridbackup.agent.v1.TakePackRecordsResponse.records:type_name -> voidgridbackup.agent.v1.PackRecord
+	0,  // 35: voidgridbackup.agent.v1.ListPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	75, // 36: voidgridbackup.agent.v1.ListPacksResponse.packs:type_name -> voidgridbackup.agent.v1.PackInfo
+	0,  // 37: voidgridbackup.agent.v1.HashPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	76, // 38: voidgridbackup.agent.v1.HashPacksResponse.sums:type_name -> voidgridbackup.agent.v1.PackSum
+	0,  // 39: voidgridbackup.agent.v1.ReadPacksRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	76, // 40: voidgridbackup.agent.v1.ReadPacksResponse.sums:type_name -> voidgridbackup.agent.v1.PackSum
+	0,  // 41: voidgridbackup.agent.v1.PackUsersRequest.repository:type_name -> voidgridbackup.agent.v1.Repository
+	83, // 42: voidgridbackup.agent.v1.PackUsersResponse.users:type_name -> voidgridbackup.agent.v1.PackUser
+	16, // 43: voidgridbackup.agent.v1.Agent.Ping:input_type -> voidgridbackup.agent.v1.PingRequest
+	17, // 44: voidgridbackup.agent.v1.Agent.RenewCertificate:input_type -> voidgridbackup.agent.v1.RenewCertificateRequest
+	1,  // 45: voidgridbackup.agent.v1.Agent.InitRepository:input_type -> voidgridbackup.agent.v1.InitRepositoryRequest
+	4,  // 46: voidgridbackup.agent.v1.Agent.Backup:input_type -> voidgridbackup.agent.v1.BackupRequest
+	63, // 47: voidgridbackup.agent.v1.Agent.Progress:input_type -> voidgridbackup.agent.v1.ProgressRequest
+	8,  // 48: voidgridbackup.agent.v1.Agent.ListSnapshots:input_type -> voidgridbackup.agent.v1.ListSnapshotsRequest
+	11, // 49: voidgridbackup.agent.v1.Agent.ListDirectory:input_type -> voidgridbackup.agent.v1.ListDirectoryRequest
+	14, // 50: voidgridbackup.agent.v1.Agent.Restore:input_type -> voidgridbackup.agent.v1.RestoreRequest
+	20, // 51: voidgridbackup.agent.v1.Agent.StartContainers:input_type -> voidgridbackup.agent.v1.StartContainersRequest
+	22, // 52: voidgridbackup.agent.v1.Agent.PinSnapshot:input_type -> voidgridbackup.agent.v1.PinSnapshotRequest
+	24, // 53: voidgridbackup.agent.v1.Agent.ListStacks:input_type -> voidgridbackup.agent.v1.ListStacksRequest
+	30, // 54: voidgridbackup.agent.v1.Agent.RestoreStack:input_type -> voidgridbackup.agent.v1.RestoreStackRequest
+	31, // 55: voidgridbackup.agent.v1.Agent.ImportDump:input_type -> voidgridbackup.agent.v1.ImportDumpRequest
+	33, // 56: voidgridbackup.agent.v1.Agent.ListVMs:input_type -> voidgridbackup.agent.v1.ListVMsRequest
+	38, // 57: voidgridbackup.agent.v1.Agent.RestoreVM:input_type -> voidgridbackup.agent.v1.RestoreVMRequest
+	39, // 58: voidgridbackup.agent.v1.Agent.Check:input_type -> voidgridbackup.agent.v1.CheckRequest
+	51, // 59: voidgridbackup.agent.v1.Agent.DeleteSnapshot:input_type -> voidgridbackup.agent.v1.DeleteSnapshotRequest
+	53, // 60: voidgridbackup.agent.v1.Agent.WipeRepository:input_type -> voidgridbackup.agent.v1.WipeRepositoryRequest
+	61, // 61: voidgridbackup.agent.v1.Agent.Maintain:input_type -> voidgridbackup.agent.v1.MaintainRequest
+	55, // 62: voidgridbackup.agent.v1.Agent.TestRepository:input_type -> voidgridbackup.agent.v1.TestRepositoryRequest
+	57, // 63: voidgridbackup.agent.v1.Agent.TakeMaintenance:input_type -> voidgridbackup.agent.v1.TakeMaintenanceRequest
+	59, // 64: voidgridbackup.agent.v1.Agent.MoveRepository:input_type -> voidgridbackup.agent.v1.MoveRepositoryRequest
+	41, // 65: voidgridbackup.agent.v1.Agent.PathUsage:input_type -> voidgridbackup.agent.v1.PathUsageRequest
+	44, // 66: voidgridbackup.agent.v1.Agent.RepoStats:input_type -> voidgridbackup.agent.v1.RepoStatsRequest
+	46, // 67: voidgridbackup.agent.v1.Agent.StorageSpace:input_type -> voidgridbackup.agent.v1.StorageSpaceRequest
+	68, // 68: voidgridbackup.agent.v1.Agent.TakePackRecords:input_type -> voidgridbackup.agent.v1.TakePackRecordsRequest
+	71, // 69: voidgridbackup.agent.v1.Agent.AckPackRecords:input_type -> voidgridbackup.agent.v1.AckPackRecordsRequest
+	65, // 70: voidgridbackup.agent.v1.Agent.Traffic:input_type -> voidgridbackup.agent.v1.TrafficRequest
+	73, // 71: voidgridbackup.agent.v1.Agent.ListPacks:input_type -> voidgridbackup.agent.v1.ListPacksRequest
+	77, // 72: voidgridbackup.agent.v1.Agent.HashPacks:input_type -> voidgridbackup.agent.v1.HashPacksRequest
+	79, // 73: voidgridbackup.agent.v1.Agent.ReadPacks:input_type -> voidgridbackup.agent.v1.ReadPacksRequest
+	81, // 74: voidgridbackup.agent.v1.Agent.PackUsers:input_type -> voidgridbackup.agent.v1.PackUsersRequest
+	48, // 75: voidgridbackup.agent.v1.Agent.Logs:input_type -> voidgridbackup.agent.v1.LogsRequest
+	19, // 76: voidgridbackup.agent.v1.Agent.Ping:output_type -> voidgridbackup.agent.v1.PingResponse
+	18, // 77: voidgridbackup.agent.v1.Agent.RenewCertificate:output_type -> voidgridbackup.agent.v1.RenewCertificateResponse
+	2,  // 78: voidgridbackup.agent.v1.Agent.InitRepository:output_type -> voidgridbackup.agent.v1.InitRepositoryResponse
+	7,  // 79: voidgridbackup.agent.v1.Agent.Backup:output_type -> voidgridbackup.agent.v1.BackupResponse
+	64, // 80: voidgridbackup.agent.v1.Agent.Progress:output_type -> voidgridbackup.agent.v1.ProgressResponse
+	10, // 81: voidgridbackup.agent.v1.Agent.ListSnapshots:output_type -> voidgridbackup.agent.v1.ListSnapshotsResponse
+	13, // 82: voidgridbackup.agent.v1.Agent.ListDirectory:output_type -> voidgridbackup.agent.v1.ListDirectoryResponse
+	15, // 83: voidgridbackup.agent.v1.Agent.Restore:output_type -> voidgridbackup.agent.v1.RestoreResponse
+	21, // 84: voidgridbackup.agent.v1.Agent.StartContainers:output_type -> voidgridbackup.agent.v1.StartContainersResponse
+	23, // 85: voidgridbackup.agent.v1.Agent.PinSnapshot:output_type -> voidgridbackup.agent.v1.PinSnapshotResponse
+	28, // 86: voidgridbackup.agent.v1.Agent.ListStacks:output_type -> voidgridbackup.agent.v1.ListStacksResponse
+	15, // 87: voidgridbackup.agent.v1.Agent.RestoreStack:output_type -> voidgridbackup.agent.v1.RestoreResponse
+	32, // 88: voidgridbackup.agent.v1.Agent.ImportDump:output_type -> voidgridbackup.agent.v1.ImportDumpResponse
+	36, // 89: voidgridbackup.agent.v1.Agent.ListVMs:output_type -> voidgridbackup.agent.v1.ListVMsResponse
+	15, // 90: voidgridbackup.agent.v1.Agent.RestoreVM:output_type -> voidgridbackup.agent.v1.RestoreResponse
+	40, // 91: voidgridbackup.agent.v1.Agent.Check:output_type -> voidgridbackup.agent.v1.CheckResponse
+	52, // 92: voidgridbackup.agent.v1.Agent.DeleteSnapshot:output_type -> voidgridbackup.agent.v1.DeleteSnapshotResponse
+	54, // 93: voidgridbackup.agent.v1.Agent.WipeRepository:output_type -> voidgridbackup.agent.v1.WipeRepositoryResponse
+	62, // 94: voidgridbackup.agent.v1.Agent.Maintain:output_type -> voidgridbackup.agent.v1.MaintainResponse
+	56, // 95: voidgridbackup.agent.v1.Agent.TestRepository:output_type -> voidgridbackup.agent.v1.TestRepositoryResponse
+	58, // 96: voidgridbackup.agent.v1.Agent.TakeMaintenance:output_type -> voidgridbackup.agent.v1.TakeMaintenanceResponse
+	60, // 97: voidgridbackup.agent.v1.Agent.MoveRepository:output_type -> voidgridbackup.agent.v1.MoveRepositoryResponse
+	43, // 98: voidgridbackup.agent.v1.Agent.PathUsage:output_type -> voidgridbackup.agent.v1.PathUsageResponse
+	45, // 99: voidgridbackup.agent.v1.Agent.RepoStats:output_type -> voidgridbackup.agent.v1.RepoStatsResponse
+	47, // 100: voidgridbackup.agent.v1.Agent.StorageSpace:output_type -> voidgridbackup.agent.v1.StorageSpaceResponse
+	69, // 101: voidgridbackup.agent.v1.Agent.TakePackRecords:output_type -> voidgridbackup.agent.v1.TakePackRecordsResponse
+	72, // 102: voidgridbackup.agent.v1.Agent.AckPackRecords:output_type -> voidgridbackup.agent.v1.AckPackRecordsResponse
+	66, // 103: voidgridbackup.agent.v1.Agent.Traffic:output_type -> voidgridbackup.agent.v1.TrafficResponse
+	74, // 104: voidgridbackup.agent.v1.Agent.ListPacks:output_type -> voidgridbackup.agent.v1.ListPacksResponse
+	78, // 105: voidgridbackup.agent.v1.Agent.HashPacks:output_type -> voidgridbackup.agent.v1.HashPacksResponse
+	80, // 106: voidgridbackup.agent.v1.Agent.ReadPacks:output_type -> voidgridbackup.agent.v1.ReadPacksResponse
+	82, // 107: voidgridbackup.agent.v1.Agent.PackUsers:output_type -> voidgridbackup.agent.v1.PackUsersResponse
+	50, // 108: voidgridbackup.agent.v1.Agent.Logs:output_type -> voidgridbackup.agent.v1.LogsResponse
+	76, // [76:109] is the sub-list for method output_type
+	43, // [43:76] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_agent_proto_init() }
@@ -5933,7 +6054,7 @@ func file_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_proto_rawDesc), len(file_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   83,
+			NumMessages:   85,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

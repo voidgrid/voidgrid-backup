@@ -2,8 +2,9 @@
   <label class="check"><input type="checkbox" name="cost_ok" value="{{.Micros}}" required> That is above your warning of {{.Limit}}. Start it anyway</label>{{end}}{{end}}{{end}}
 
 {{define "costs"}}{{template "top" .}}
-  <h2>Costs</h2>
-  <p class="hint">Everything here is an <strong>estimate</strong>, from the prices you entered. Taxes, discounts, credits and contract rates are only in it if you put them in the prices. Downloads are those of this app; other programs using the same account are not seen. The months are in UTC.</p>
+  <h2>Storage</h2>
+  <p class="hint">Each storage account, once a day: how full it is, and what it costs. Nothing here ever blocks a backup.</p>
+  <p class="hint">Costs are an <strong>estimate</strong>, from the prices you entered. Taxes, discounts, credits and contract rates are only in it if you put them in the prices. Downloads are those of this app; other programs using the same account are not seen. The months are in UTC.</p>
   {{if not .Since.IsZero}}<p class="hint warn">Downloads are counted since {{when .Since}}, so this month's are not complete.</p>{{end}}
   {{if .Rows}}<p>Storage per month: <strong>{{if .Totals}}{{join .Totals " + "}}{{else}}nothing{{end}}</strong>{{if .Unknown}} <span class="warn">plus {{.Unknown}} account{{if ne .Unknown 1}}s{{end}} whose cost is Unknown</span>{{end}}</p>{{end}}
 
@@ -16,9 +17,19 @@
     {{if .Missing}}<div class="repo-note warn">Not entered: {{join .Missing ", "}}. What depends on it is Unknown.</div>{{end}}
     {{if .NoCount}}<div class="repo-note warn">Downloads by {{join .NoCount ", "}} are not counted: upgrade the agent.</div>{{end}}
     <dl class="repo-facts">
-      <div><dt>Stored</dt><dd>{{bytes .Stored}}{{if .PlanUsed}}, <span class="{{if ge .PlanUsed 80}}warn{{end}}">{{.PlanUsed}}% of the plan</span>{{end}}
-        {{if not .Oldest.IsZero}}<div class="muted">measured {{when .Oldest}}</div>{{end}}
+      <div><dt>Space</dt><dd>{{with .Space}}{{if .Size}}<span class="{{if eq .Level 2}}bad{{else if eq .Level 1}}warn{{end}}">{{bytes .Used}} of {{bytes .Size}}, {{printf "%.0f" .Percent}}%</span>
+          <div style="height:8px;margin:4px 0;border:1px solid var(--line)"><div style="height:100%;width:{{$a.Bar}}%;background:var({{if eq .Level 2}}--bad{{else if eq .Level 1}}--warn{{else}}--ok{{end}})"></div></div>
+          {{else}}{{bytes .Used}} <span class="muted">used, no size limit set</span>{{end}}
+          {{with .FullText}}<div class="{{if $a.Space.Growth.Soon}}warn{{else}}muted{{end}}">{{.}}</div>{{end}}
+          {{if .Differs}}<div class="warn">The storage reports a size of {{bytes .Last.Total}} and {{bytes .Last.Used}} used, which is not the size entered.{{if not .Reported}} Only this app's repositories are counted.{{end}}</div>
+          {{else if not .Reported}}<div class="muted">only this app's repositories: {{if and .Last .Last.Total}}as you chose{{else}}the storage does not report its use{{end}}</div>{{end}}
+          {{if .Last}}{{if .Last.Note}}<div class="warn">{{.Last.Note}}</div>{{end}}{{end}}{{end}}
+          {{with .Graph}}<svg viewBox="0 0 300 40" preserveAspectRatio="none" role="img" aria-label="Space used in the last 90 days" style="width:100%;height:40px;border-bottom:1px solid var(--line)"><polyline points="{{.}}" fill="none" stroke="var(--accent)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><div class="muted">last 90 days</div>{{end}}
+          <div class="muted">{{with .Space.Last}}measured {{when .At}}{{else}}not measured yet{{end}} <form method="post" action="/costs/measure" class="inline"><input type="hidden" name="account" value="{{.ID}}"><button class="plain" type="submit">Measure</button></form></div>
+          {{with .Space.Failure}}<div class="{{if $a.Space.Late}}bad{{else}}warn{{end}}">The last try failed: {{.}}</div>{{end}}</dd></div>
+      <div><dt>This app's repositories</dt><dd>{{bytes .Stored}}{{if .Other}} <div class="muted">and {{bytes .Other}} of something else</div>{{end}}
         {{if .Unmeasured}}<div class="warn">without {{join .Unmeasured ", "}}: not measured yet</div>{{end}}</dd></div>
+      {{if .Space.HasBudget}}<div><dt>Budget this month</dt><dd>{{if .Space.Spent.Known}}<span class="{{if eq .Space.BudgetLevel 2}}bad{{else if eq .Space.BudgetLevel 1}}warn{{end}}">{{.Space.Spent.Text .Prices.Currency}} of {{.Space.Budget.Text .Prices.Currency}}, {{printf "%.0f" .Space.BudgetPercent}}%</span>{{else}}<span class="warn">cannot be checked: {{join .Space.Spent.Missing ", "}} is not known</span>{{end}}</dd></div>{{end}}
       <div><dt>Storage per month</dt><dd>{{if eq .Prices.Kind "none"}}<span class="muted">no provider charge</span>{{else}}{{.Month}}{{end}}</dd></div>
       <div><dt>Downloaded this month</dt><dd>{{bytes .Used.Down}}{{if .Left}} <div class="muted">{{.Left}}</div>{{end}}</dd></div>
       <div><dt>Downloads and requests</dt><dd>{{if eq .Prices.Kind "none"}}<span class="muted">no provider charge</span>{{else}}{{.Extra}} <span class="muted">so far this month</span>{{end}}</dd></div>
@@ -29,12 +40,13 @@
     {{if .Prices.Notes}}<div class="hint repo-note" style="white-space:pre-line">{{.Prices.Notes}}</div>{{end}}
     <div class="hint repo-note">{{if .Prices.Checked}}Prices read {{.Prices.Checked}}; they may have changed since.{{end}} {{if .Prices.URL}}<a href="{{.Prices.URL}}" target="_blank" rel="noopener noreferrer">Price page</a>{{end}}</div>
     <details class="repo-more"><summary class="muted">Delete…</summary>
-      <form method="post" action="/costs/delete"><p class="hint">Forgets these prices. The repositories and their data stay.</p><input type="hidden" name="account" value="{{.ID}}"><button class="plain" type="submit">Delete the prices</button></form></details>
+      <form method="post" action="/costs/delete"><p class="hint">Forgets these prices, the limits and the readings. The repositories and their data stay.</p><input type="hidden" name="account" value="{{.ID}}"><button class="plain" type="submit">Delete the account</button></form></details>
   </div>
   {{end}}
 
   {{if .Without}}
-  <h2>Repositories without prices</h2>
+  <h2>Repositories without an account</h2>
+  <p class="hint">They have no prices, and nobody is warned when their storage fills up.</p>
   <div class="card"><table><tbody>
     {{range .Without}}<tr><td>{{.Name}}</td><td class="mono">{{.Config.Location}}</td><td><a href="/costs/edit?repo={{.ID}}">Fill in…</a></td></tr>{{end}}
   </tbody></table></div>
@@ -86,6 +98,13 @@
         <label>Free of those per month <input name="free_writes" inputmode="numeric" value="{{$f.Get "free_writes"}}"></label>
         <label>Price per million read requests <span class="muted">(S3 only)</span> <input name="reads" inputmode="decimal" value="{{$f.Get "reads"}}"></label>
         <label>Free of those per month <input name="free_reads" inputmode="numeric" value="{{$f.Get "free_reads"}}"></label>
+      </fieldset>
+      <fieldset><legend>Limits: warnings only, nothing is blocked</legend>
+        <label>Size limit, GB <input name="size_gb" inputmode="numeric" value="{{$f.Get "size_gb"}}" placeholder="the plan size, or what the storage reports"></label>
+        <label>Space used <select name="source"><option value="">choose by itself</option><option value="server" {{if eq ($f.Get "source") "server"}}selected{{end}}>as the storage reports it</option><option value="ours" {{if eq ($f.Get "source") "ours"}}selected{{end}}>only this app's repositories</option></select></label>
+        <label>Budget per month <input name="budget" inputmode="decimal" value="{{$f.Get "budget"}}" placeholder="none"></label>
+        <label>First warning at, percent <input name="warn1" type="number" min="1" max="99" value="{{$f.Get "warn1"}}"></label>
+        <label>Second warning at, percent <input name="warn2" type="number" min="2" max="100" value="{{$f.Get "warn2"}}"></label>
       </fieldset>
       <label>Warn me when a restore or verify costs more than <input name="warn_above" inputmode="decimal" value="{{$f.Get "warn_above"}}" placeholder="never"></label>
       <label>Prices read on <input name="checked" value="{{$f.Get "checked"}}" placeholder="2026-12-29"></label>

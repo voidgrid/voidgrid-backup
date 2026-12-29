@@ -27,13 +27,28 @@ type RepoStats struct {
 	// Via is who measured it when that was not an agent ("the server"): an
 	// agent could not open the repository and the server could.
 	Via string `json:"via,omitempty"`
+	// Other is the part that is not packs. Unrecorded is the part without a
+	// pack record, which Counted says is there; see updateStats.
+	Other      int64 `json:"other,omitempty"`
+	Unrecorded int64 `json:"unrecorded,omitempty"`
+	Counted    bool  `json:"counted,omitempty"`
 }
 
 func repoStatsKey(repoID string) string { return "repo_stats:" + repoID }
 
-// RepoStats returns the saved measurement for a repository, or ok=false if it
-// has never been measured.
+// RepoStats returns what a repository stores, or ok=false if it has never been
+// measured: the last measurement with the packs written and deleted since.
 func (c *Controller) RepoStats(ctx context.Context, repoID string) (RepoStats, bool, error) {
+	st, ok, err := c.savedStats(ctx, repoID)
+	if err != nil || !ok || !st.Counted {
+		return st, ok, err
+	}
+	recorded, err := c.Catalog.PackBytes(ctx, repoID)
+	st.StoredBytes = max(recorded+st.Unrecorded, 0)
+	return st, true, err
+}
+
+func (c *Controller) savedStats(ctx context.Context, repoID string) (RepoStats, bool, error) {
 	v, err := c.Catalog.GetSetting(ctx, repoStatsKey(repoID))
 	if err != nil || v == "" {
 		return RepoStats{}, false, err
@@ -73,11 +88,14 @@ func (c *Controller) RefreshRepoStats(ctx context.Context, repoID string) (RepoS
 		}
 		slog.Warn("repository measured through the server", "repo", repo.ID, "agent_error", err)
 	}
-	b, _ := json.Marshal(st)
-	if err := c.Catalog.SetSetting(context.WithoutCancel(ctx), repoStatsKey(repoID), string(b)); err != nil {
-		return st, err
-	}
-	return st, nil
+	// Packs the listing saw must have their records before it is compared
+	// with them, or they would be counted twice once the records come in.
+	c.collectAllPackRecords(ctx, repoID)
+	err = c.updateStats(ctx, repoID, func(saved *RepoStats, recorded int64) {
+		st.Unrecorded, st.Counted = st.StoredBytes-recorded, true
+		*saved = st
+	})
+	return st, err
 }
 
 // measureOnAgent totals the repository's blobs through the agent that runs a
@@ -96,7 +114,8 @@ func (c *Controller) measureOnAgent(ctx context.Context, repo catalog.Repository
 		return RepoStats{}, err
 	}
 	return RepoStats{StoredBytes: resp.GetStoredBytes(), Blobs: resp.GetBlobs(),
-		FSTotal: resp.GetFsTotal(), FSAvail: resp.GetFsAvail(), At: time.Now()}, nil
+		FSTotal: resp.GetFsTotal(), FSAvail: resp.GetFsAvail(), At: time.Now(),
+		Other: otherBytes(resp.GetStoredBytes(), resp.GetPackBytes())}, nil
 }
 
 // measureOnServer totals the repository's blobs through the server's own engine.
@@ -112,7 +131,15 @@ func (c *Controller) measureOnServer(ctx context.Context, repo catalog.Repositor
 		return RepoStats{}, err
 	}
 	return RepoStats{StoredBytes: res.StoredBytes, Blobs: res.Blobs, FSTotal: res.FSTotal, FSAvail: res.FSAvail,
-		At: time.Now(), Via: "the server"}, nil
+		At: time.Now(), Via: "the server", Other: otherBytes(res.StoredBytes, res.PackBytes)}, nil
+}
+
+// otherBytes is what is not packs, 0 when an older agent does not tell.
+func otherBytes(stored, packs int64) int64 {
+	if packs == 0 {
+		return 0
+	}
+	return stored - packs
 }
 
 func (c *Controller) agentForRepo(ctx context.Context, repoID string) (catalog.Agent, error) {

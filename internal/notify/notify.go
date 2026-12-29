@@ -81,9 +81,9 @@ func (c Config) Enabled() bool {
 
 // Event is what a run's outcome looks like to a notification channel.
 type Event struct {
-	Job     string // job name
+	Job     string // job name, or the repository or storage account
 	Kind    string // "backup", "check", "restore"
-	Status  string // catalog.RunSuccess, RunPartial or RunFailed
+	Status  string // catalog.RunSuccess, RunPartial or RunFailed; "warning" or "critical" for storage
 	Summary string
 	Error   string
 	JobID   string // for building the link back, if Config.URL is set
@@ -235,7 +235,7 @@ func sendDiscord(ctx context.Context, cfg Config, ev Event) (string, error) {
 	)
 	color := colorYellow
 	switch ev.Status {
-	case "failed":
+	case "failed", "critical":
 		color = colorRed
 	case "success":
 		color = colorGreen

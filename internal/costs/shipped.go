@@ -52,10 +52,10 @@ var shipped = []Shipped{
 		Storage: micros("0.023"), Download: micros("0.09"), FreeDownloadGB: 100, Writes: micros("5"), Reads: micros("0.4"),
 		URL:   "https://aws.amazon.com/s3/pricing/",
 		Notes: "Prices of US East and the Standard class. Other regions differ, and other classes may charge to read data back."}},
-	{"hetzner-box-1", "Hetzner Storage Box, 1 TB", host(`your-storagebox\.de`), box("3.2", 1000)},
-	{"hetzner-box-5", "Hetzner Storage Box, 5 TB", host(`your-storagebox\.de`), box("10.9", 5000)},
-	{"hetzner-box-10", "Hetzner Storage Box, 10 TB", host(`your-storagebox\.de`), box("20.8", 10_000)},
-	{"hetzner-box-20", "Hetzner Storage Box, 20 TB", host(`your-storagebox\.de`), box("40.6", 20_000)},
+	{"hetzner-box-1", "Hetzner Storage Box, 1 TB", host(`your-storagebox\.de`), box("3.2", 1)},
+	{"hetzner-box-5", "Hetzner Storage Box, 5 TB", host(`your-storagebox\.de`), box("10.9", 5)},
+	{"hetzner-box-10", "Hetzner Storage Box, 10 TB", host(`your-storagebox\.de`), box("20.8", 10)},
+	{"hetzner-box-20", "Hetzner Storage Box, 20 TB", host(`your-storagebox\.de`), box("40.6", 20)},
 	{"rsync-net", "rsync.net", host(`rsync\.net`), Prices{Kind: PerGB, Currency: "USD", GB: DecimalGB,
 		Storage: micros("0.015"), MinimumGB: 800, Download: micros("0"),
 		URL:   "https://www.rsync.net/pricing.html",
@@ -69,8 +69,9 @@ var shipped = []Shipped{
 		Notes: "Hardware, electricity and internet are not included. A rented server is not self-hosted here: it can charge for traffic."}},
 }
 
-func box(monthly string, gb int64) Prices {
-	return Prices{Kind: Plan, Currency: "EUR", GB: DecimalGB, Monthly: micros(monthly), PlanGB: gb, Download: micros("0"),
+// box is a Storage Box. One of 10 TB reports 10 x 1024 GB of 2^30 bytes.
+func box(monthly string, tb int64) Prices {
+	return Prices{Kind: Plan, Currency: "EUR", GB: BinaryGB, Monthly: micros(monthly), PlanGB: tb * 1024, Download: micros("0"),
 		URL: "https://www.hetzner.com/storage/storage-box/", Notes: "Before tax. Older contracts can differ: check your bill."}
 }
 

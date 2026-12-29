@@ -149,6 +149,12 @@ func (c *Catalog) DeletePackRecords(ctx context.Context, repoID string, ids []st
 	return c.ApplyPackChanges(ctx, repoID, changes)
 }
 
+// PackBytes is the size of all packs recorded for a repository.
+func (c *Catalog) PackBytes(ctx context.Context, repoID string) (n int64, err error) {
+	err = c.db.QueryRowContext(ctx, `SELECT coalesce(sum(size), 0) FROM pack_records WHERE repository_id = ?`, repoID).Scan(&n)
+	return n, err
+}
+
 // CountPackRecords is how many packs are recorded for a repository.
 func (c *Catalog) CountPackRecords(ctx context.Context, repoID string) (n int, err error) {
 	err = c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pack_records WHERE repository_id = ?`, repoID).Scan(&n)

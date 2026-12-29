@@ -219,7 +219,7 @@ func TestSharedAccount(t *testing.T) {
 	client := authedClient(t, c, srv)
 	shows(t, client, srv.URL+"/costs", "shared", "not measured yet", "local", "second")
 	postPage(t, client, srv.URL+"/costs/assign", url.Values{"repo": {second.ID}, "account": {""}})
-	shows(t, client, srv.URL+"/costs", "Repositories without prices")
+	shows(t, client, srv.URL+"/costs", "Repositories without an account")
 	postPage(t, client, srv.URL+"/costs/delete", url.Values{"account": {a.ID}})
 	if repos, _ := c.Catalog.ListRepositories(ctx); len(repos) != 2 {
 		t.Error("deleting an account took a repository with it")

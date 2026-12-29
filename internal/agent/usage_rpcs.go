@@ -56,5 +56,19 @@ func (a *Agent) RepoStats(ctx context.Context, req *agentpb.RepoStatsRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return &agentpb.RepoStatsResponse{StoredBytes: st.StoredBytes, Blobs: st.Blobs, FsTotal: st.FSTotal, FsAvail: st.FSAvail}, nil
+	return &agentpb.RepoStatsResponse{StoredBytes: st.StoredBytes, Blobs: st.Blobs, FsTotal: st.FSTotal, FsAvail: st.FSAvail, PackBytes: st.PackBytes}, nil
+}
+
+// StorageSpace asks the storage how big and how full it is. It takes a moment
+// and holds nothing, so it does not wait for the operation lock.
+func (a *Agent) StorageSpace(ctx context.Context, req *agentpb.StorageSpaceRequest) (*agentpb.StorageSpaceResponse, error) {
+	r, err := toRepo(req.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	total, avail, err := a.engine.StorageSpace(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &agentpb.StorageSpaceResponse{Total: total, Avail: avail}, nil
 }

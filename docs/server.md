@@ -832,11 +832,44 @@ downloading its folder listings. **Read all data** there downloads those packs.
 Both are recorded in the job's run history as kind `check`, and can't overlap a
 backup or restore of the same job.
 
-### Costs
+### Storage
 
-The **Costs** page estimates what your storage costs. Enter what each **storage
-account** is charged: one Storage Box, one S3 account, one disk. Repositories
-billed together belong on one account, because they share its free allowance.
+The **Storage** page shows, for each **storage account**, how full it is and
+what it costs. An account is what is billed or fills up as one: one Storage Box,
+one S3 account, one disk. Repositories on it share its size, its budget and its
+free allowance.
+
+#### Space, limits and budgets
+
+Limits only warn. No backup is ever blocked by them.
+
+- **Once a day** the storage is asked for its size and free space, without a
+  download, and the answer is kept for 400 days. When that fails it is tried
+  again every hour. After 3 days without a reading the Status page says so.
+- **SFTP servers and disks** report everything on them, other files included.
+  Some SFTP servers report nothing, or the disk of the whole machine. If the size
+  reported is more than 12% from the plan size or limit you entered, only this
+  app's repositories are counted and the card shows both. **Space used** under
+  Edit overrides that.
+- **S3** has no size to report, so only this app's repositories are counted.
+  Other data in the account is not seen.
+- **This app's repositories** are measured by listing them, at most once a week,
+  and by every **Refresh** and verify. In between, packs written and deleted are
+  added and taken off, so it can be slightly off until the next listing.
+- **Warnings** come at 80% and 90% of the size and of the budget, unless you
+  change that. Each is sent once, and again only after the use has dropped 2
+  points below its level. The levels of the budget start again each month (UTC).
+- **Filling up:** with at least 14 daily readings, the page says when the storage
+  will be full, from a straight line through the last 30 days. Under 30 days you
+  are warned. One large new backup makes the date too early for a while.
+- **The budget** is compared with a month of storage at its present size, plus
+  what this app downloaded and requested so far. It cannot be checked while a
+  price it needs is Unknown.
+- Repositories on disks of different sizes belong on separate accounts.
+
+#### Costs
+
+Enter what each account is charged under **Edit**.
 
 - **Existing repositories** have no prices until you press **Fill in**. A new
   one joins the account with the same login, or gets a new account when its

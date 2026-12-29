@@ -43,6 +43,7 @@ const (
 	Agent_MoveRepository_FullMethodName   = "/voidgridbackup.agent.v1.Agent/MoveRepository"
 	Agent_PathUsage_FullMethodName        = "/voidgridbackup.agent.v1.Agent/PathUsage"
 	Agent_RepoStats_FullMethodName        = "/voidgridbackup.agent.v1.Agent/RepoStats"
+	Agent_StorageSpace_FullMethodName     = "/voidgridbackup.agent.v1.Agent/StorageSpace"
 	Agent_TakePackRecords_FullMethodName  = "/voidgridbackup.agent.v1.Agent/TakePackRecords"
 	Agent_AckPackRecords_FullMethodName   = "/voidgridbackup.agent.v1.Agent/AckPackRecords"
 	Agent_Traffic_FullMethodName          = "/voidgridbackup.agent.v1.Agent/Traffic"
@@ -115,6 +116,9 @@ type AgentClient interface {
 	// Space a repository takes in its storage (all Kopia blobs). Lists every
 	// blob, so it is O(blob count): meant to be run on demand and cached.
 	RepoStats(ctx context.Context, in *RepoStatsRequest, opts ...grpc.CallOption) (*RepoStatsResponse, error)
+	// The size and free space of the storage a repository is on, for an agent
+	// with "storage-space" in PingResponse.features. Nothing is listed.
+	StorageSpace(ctx context.Context, in *StorageSpaceRequest, opts ...grpc.CallOption) (*StorageSpaceResponse, error)
 	// Checksums of the packs this agent wrote to a repository, and the packs it
 	// deleted, noted as it happened. They are handed out in a batch that stays
 	// until it is acknowledged, so none are lost with a connection.
@@ -384,6 +388,16 @@ func (c *agentClient) RepoStats(ctx context.Context, in *RepoStatsRequest, opts 
 	return out, nil
 }
 
+func (c *agentClient) StorageSpace(ctx context.Context, in *StorageSpaceRequest, opts ...grpc.CallOption) (*StorageSpaceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StorageSpaceResponse)
+	err := c.cc.Invoke(ctx, Agent_StorageSpace_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) TakePackRecords(ctx context.Context, in *TakePackRecordsRequest, opts ...grpc.CallOption) (*TakePackRecordsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TakePackRecordsResponse)
@@ -526,6 +540,9 @@ type AgentServer interface {
 	// Space a repository takes in its storage (all Kopia blobs). Lists every
 	// blob, so it is O(blob count): meant to be run on demand and cached.
 	RepoStats(context.Context, *RepoStatsRequest) (*RepoStatsResponse, error)
+	// The size and free space of the storage a repository is on, for an agent
+	// with "storage-space" in PingResponse.features. Nothing is listed.
+	StorageSpace(context.Context, *StorageSpaceRequest) (*StorageSpaceResponse, error)
 	// Checksums of the packs this agent wrote to a repository, and the packs it
 	// deleted, noted as it happened. They are handed out in a batch that stays
 	// until it is acknowledged, so none are lost with a connection.
@@ -626,6 +643,9 @@ func (UnimplementedAgentServer) PathUsage(context.Context, *PathUsageRequest) (*
 }
 func (UnimplementedAgentServer) RepoStats(context.Context, *RepoStatsRequest) (*RepoStatsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method RepoStats not implemented")
+}
+func (UnimplementedAgentServer) StorageSpace(context.Context, *StorageSpaceRequest) (*StorageSpaceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StorageSpace not implemented")
 }
 func (UnimplementedAgentServer) TakePackRecords(context.Context, *TakePackRecordsRequest) (*TakePackRecordsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TakePackRecords not implemented")
@@ -1104,6 +1124,24 @@ func _Agent_RepoStats_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_StorageSpace_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StorageSpaceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).StorageSpace(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_StorageSpace_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).StorageSpace(ctx, req.(*StorageSpaceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_TakePackRecords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(TakePackRecordsRequest)
 	if err := dec(in); err != nil {
@@ -1350,6 +1388,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RepoStats",
 			Handler:    _Agent_RepoStats_Handler,
+		},
+		{
+			MethodName: "StorageSpace",
+			Handler:    _Agent_StorageSpace_Handler,
 		},
 		{
 			MethodName: "TakePackRecords",
