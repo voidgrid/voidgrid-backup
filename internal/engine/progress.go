@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -64,35 +65,64 @@ type UploadProgress struct {
 	Dir            string
 }
 
-// trackUpload registers an upload so Progress can report it. The returned
-// func ends it.
-func (e *Engine) trackUpload(path string, p *upload.CountingUploadProgress) (done func()) {
+type opKey struct{}
+
+// WithOp names the operation ctx is for, so Progress can be asked about it.
+func WithOp(ctx context.Context, name string) context.Context {
+	return context.WithValue(ctx, opKey{}, name)
+}
+
+// running is an upload or check in progress.
+type running struct{ report func() UploadProgress }
+
+// track registers what ctx's operation is doing. The returned func ends it.
+func (e *Engine) track(ctx context.Context, report func() UploadProgress) (done func()) {
+	name, _ := ctx.Value(opKey{}).(string)
+	r := &running{report: report}
 	e.progMu.Lock()
-	e.prog, e.progPath, e.progStart = p, path, time.Now()
+	if e.prog == nil {
+		e.prog = map[string]*running{}
+	}
+	e.prog[name] = r
 	e.progMu.Unlock()
 	return func() {
 		e.progMu.Lock()
-		if e.prog == p {
-			e.prog = nil
+		if e.prog[name] == r {
+			delete(e.prog, name)
 		}
 		e.progMu.Unlock()
 	}
 }
 
-// Progress reports the upload running now; ok is false when none is.
-func (e *Engine) Progress() (UploadProgress, bool) {
+// trackUpload registers an upload so Progress can report it. The returned
+// func ends it.
+func (e *Engine) trackUpload(ctx context.Context, path string, p *upload.CountingUploadProgress) (done func()) {
+	start := time.Now()
+	return e.track(ctx, func() UploadProgress {
+		c := p.Snapshot()
+		return UploadProgress{
+			Path: path, Started: start,
+			Files:       int64(c.TotalHashedFiles) + int64(c.TotalCachedFiles),
+			HashedFiles: int64(c.TotalHashedFiles), CachedFiles: int64(c.TotalCachedFiles),
+			HashedBytes: c.TotalHashedBytes, CachedBytes: c.TotalCachedBytes,
+			EstimatedBytes: c.EstimatedBytes, Dir: c.CurrentDirectory,
+		}
+	})
+}
+
+// Progress reports the upload or check of the operation called name (see
+// WithOp), or of any one when name is empty; ok is false when there is none.
+func (e *Engine) Progress(name string) (UploadProgress, bool) {
 	e.progMu.Lock()
-	p, path, start := e.prog, e.progPath, e.progStart
+	r := e.prog[name]
+	if r == nil && name == "" {
+		for _, r = range e.prog {
+			break
+		}
+	}
 	e.progMu.Unlock()
-	if p == nil {
+	if r == nil {
 		return UploadProgress{}, false
 	}
-	c := p.Snapshot()
-	return UploadProgress{
-		Path: path, Started: start,
-		Files:       int64(c.TotalHashedFiles) + int64(c.TotalCachedFiles),
-		HashedFiles: int64(c.TotalHashedFiles), CachedFiles: int64(c.TotalCachedFiles),
-		HashedBytes: c.TotalHashedBytes, CachedBytes: c.TotalCachedBytes,
-		EstimatedBytes: c.EstimatedBytes, Dir: c.CurrentDirectory,
-	}, true
+	return r.report(), true
 }

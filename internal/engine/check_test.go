@@ -180,3 +180,75 @@ func TestCheckTestRestoreOfAnUnchangedBackup(t *testing.T) {
 		t.Fatalf("the test restore should name the whole tree: %q", check.TestRestore)
 	}
 }
+
+// The host's cache holds good copies of what was just backed up; a check must
+// not be satisfied by them. Damage names the pack and the files in it.
+func TestCheckReadsStorageNotTheCache(t *testing.T) {
+	ctx := context.Background()
+	e, r, repoDir, snap := checkFixture(t, false)
+	if _, err := e.Restore(ctx, r, snap, "", filepath.Join(t.TempDir(), "out"), false); err != nil {
+		t.Fatal(err) // fills the cache
+	}
+	good, err := e.Check(ctx, r, CheckOptions{SnapshotID: snap, VerifyPercent: 100})
+	if err != nil || !good.OK() || good.PacksTotal == 0 || good.PacksRead != good.PacksTotal || good.BytesRead == 0 {
+		t.Fatalf("healthy: %+v %v", good, err)
+	}
+	none, err := e.Check(ctx, r, CheckOptions{})
+	if err != nil || !none.OK() || none.PacksRead != 0 || none.PacksTotal != good.PacksTotal {
+		t.Fatalf("0%%: %+v %v", none, err)
+	}
+
+	packs := 0
+	if err := filepath.WalkDir(filepath.Join(repoDir, "p"), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		packs++
+		return os.Remove(p)
+	}); err != nil || packs == 0 {
+		t.Fatalf("removed %d packs: %v", packs, err)
+	}
+	for _, pct := range []float64{0, 100} {
+		res, err := e.Check(ctx, r, CheckOptions{VerifyPercent: pct})
+		if err != nil || res.OK() || !strings.Contains(strings.Join(res.Errors, " "), "missing from storage") {
+			t.Fatalf("missing packs at %v%%: %+v %v", pct, res, err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(e.dir, "verify-*")); len(left) != 0 {
+		t.Fatalf("left behind: %v", left)
+	}
+}
+
+func TestCheckCancelled(t *testing.T) {
+	e, r, _, _ := checkFixture(t, false)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if res, err := e.Check(ctx, r, CheckOptions{VerifyPercent: 100}); err == nil {
+		t.Fatalf("a cancelled check gave a verdict: %+v", res)
+	}
+}
+
+// An agent may verify a repository while it backs up to it.
+func TestCheckDuringBackup(t *testing.T) {
+	ctx := context.Background()
+	e, r, _, snap := checkFixture(t, false)
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "new.txt"), "new")
+	var during CheckResult
+	var checkErr error
+	e.uploadHook = func() {
+		e.uploadHook = nil
+		during, checkErr = e.Check(WithOp(ctx, "check"), r, CheckOptions{SnapshotID: snap, VerifyPercent: 100})
+	}
+	res, err := e.Backup(WithOp(ctx, "backup"), r, []string{src}, nil, Retention{Latest: 5})
+	if err != nil || res[0].Err != nil {
+		t.Fatalf("backup: %+v %v", res, err)
+	}
+	if checkErr != nil || !during.OK() || during.PacksRead == 0 {
+		t.Fatalf("check during the backup: %+v %v", during, checkErr)
+	}
+	after, err := e.Check(ctx, r, CheckOptions{VerifyPercent: 100})
+	if err != nil || !after.OK() || after.Snapshots != 2 {
+		t.Fatalf("check afterwards: %+v %v", after, err)
+	}
+}

@@ -52,8 +52,8 @@ func TestArchiveStack(t *testing.T) {
 	if err != nil || run.Status != catalog.RunSuccess {
 		t.Fatalf("archive: %+v %v", run, err)
 	}
-	if !strings.Contains(run.Summary, "not read back") {
-		t.Fatalf("summary: %q", run.Summary)
+	if _, err := c.Catalog.LastRun(ctx, job.ID, "check"); err == nil {
+		t.Fatal("archiving verified the snapshot")
 	}
 	if fake.State("app1") != "exited" {
 		t.Fatalf("the stack was not left stopped: %v", fake.Calls())
@@ -71,7 +71,7 @@ func TestArchiveStack(t *testing.T) {
 	defer srv.Close()
 	client := authedClient(t, c, srv)
 	page := get(t, client, srv.URL+"/archive", "Archived stacks")
-	for _, want := range []string{"notes", "still present", "/jobs/" + job.ID + "/snapshots/" + got.ArchiveSnapshot, "Unarchive"} {
+	for _, want := range []string{"notes", "still present", "not yet", "/jobs/" + job.ID + "/snapshots/" + got.ArchiveSnapshot, "Unarchive"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("archive page lacks %q:\n%s", want, page)
 		}
@@ -131,5 +131,34 @@ func TestVerifyPercentSetting(t *testing.T) {
 		if err := c.SetVerifyPercent(ctx, bad); err == nil {
 			t.Fatalf("%q was accepted", bad)
 		}
+	}
+}
+
+func TestVerifyOneBackup(t *testing.T) {
+	ctx := context.Background()
+	c, a, _, job := newArchiveFixture(t)
+	if run, err := c.RunJob(ctx, job.ID, "manual"); err != nil || run.Status != catalog.RunSuccess {
+		t.Fatalf("backup: %+v %v", run, err)
+	}
+	snaps, err := c.Snapshots(ctx, job.ID)
+	if err != nil || len(snaps) != 1 {
+		t.Fatalf("snapshots: %+v %v", snaps, err)
+	}
+
+	srv := httptest.NewServer(NewHandler(c))
+	defer srv.Close()
+	get(t, authedClient(t, c, srv), srv.URL+"/jobs/"+job.ID, "/snapshots/"+snaps[0].ID+"/verify")
+
+	run, err := c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID)
+	if err != nil || run.Status != catalog.RunSuccess || !strings.Contains(run.Summary, "only: 1 snapshots") {
+		t.Fatalf("check: %+v %v", run, err)
+	}
+	if _, err := c.RunSnapshotCheck(ctx, job.ID, "0123456789abcdef"); err == nil {
+		t.Fatal("a snapshot that is not the job's was accepted")
+	}
+	a.Features = []string{archiveFeature}
+	run, err = c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID)
+	if err != nil || run.Status != catalog.RunFailed || !strings.Contains(run.Error, "upgrade this agent") {
+		t.Fatalf("older agent: %+v %v", run, err)
 	}
 }

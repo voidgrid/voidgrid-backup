@@ -123,6 +123,7 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/edit", u.saveJob)
 	mux.HandleFunc("GET /jobs/{id}/snapshots/{sid}", u.browse)
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/delete", u.deleteSnapshot)
+	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/verify", u.checkSnapshot)
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/restore", u.restore)
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/restore-stack", u.restoreStack)
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/import", u.importDump)
@@ -763,7 +764,7 @@ type jobPage struct {
 	// the server: only when the job's agent is unreachable and the server can
 	// open the repository.
 	AgentDown, ServerOK bool
-	VerifyPercent       int // share of file contents Verify reads back
+	VerifyPercent       int // share of the data Verify repository reads back
 }
 
 func (u *ui) job(w http.ResponseWriter, r *http.Request) {
@@ -960,6 +961,25 @@ func (u *ui) checkJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	redirectNotice(w, r, "/jobs/"+id, "Check started.")
+}
+
+func (u *ui) checkSnapshot(w http.ResponseWriter, r *http.Request) {
+	id, sid := r.PathValue("id"), r.PathValue("sid")
+	if _, err := u.c.Catalog.Job(r.Context(), id); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if u.c.IsRunning(id) {
+		redirectNotice(w, r, "/jobs/"+id, ErrRunning.Error())
+		return
+	}
+	ctx := context.WithoutCancel(r.Context()) // the check outlives the request
+	go func() {
+		if _, err := u.c.RunSnapshotCheck(ctx, id, sid); err != nil && !errors.Is(err, ErrRunning) {
+			slog.Error("snapshot check", "job", id, "err", err)
+		}
+	}()
+	redirectNotice(w, r, "/jobs/"+id, "Verifying that backup. The result appears under Runs.")
 }
 
 func (u *ui) toggleJob(w http.ResponseWriter, r *http.Request) {

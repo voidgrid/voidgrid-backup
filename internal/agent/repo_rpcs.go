@@ -64,17 +64,29 @@ func (a *Agent) Backup(ctx context.Context, req *agentpb.BackupRequest) (*agentp
 		Annual:  int(k.GetKeepAnnual()),
 	}
 	waiting := time.Now()
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, backupOp(req))
 	if lerr != nil {
 		return nil, lerr
 	}
 	defer unlock()
 	queued := time.Since(waiting)
-	resp, err := a.runBackup(engine.WithNetworkRetry(ctx), r, req, keep)
+	resp, err := a.runBackup(engine.WithNetworkRetry(engine.WithOp(ctx, req.GetOpId())), r, req, keep)
 	if resp != nil {
 		resp.QueuedMs = queued.Milliseconds()
 	}
 	return resp, err
+}
+
+// backupOp keeps two backups of one stack or VM apart: the first to finish
+// would start containers, or drop a snapshot, that the other still needs.
+func backupOp(req *agentpb.BackupRequest) op {
+	o := op{kind: opBackup}
+	if s := req.GetStack(); s != nil {
+		o.key = "stack " + s.GetProject()
+	} else if vm := req.GetVm(); vm != nil {
+		o.key = "vm " + vm.GetName()
+	}
+	return o
 }
 
 // runBackup does the backup once Backup holds the operation lock.
@@ -178,7 +190,7 @@ func (a *Agent) Restore(ctx context.Context, req *agentpb.RestoreRequest) (*agen
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRestore})
 	if lerr != nil {
 		return nil, lerr
 	}

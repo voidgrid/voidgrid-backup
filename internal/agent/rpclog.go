@@ -49,7 +49,7 @@ func logRPC(method string, took time.Duration, req, resp any, err error) {
 		}
 	case *agentpb.CheckResponse:
 		slog.Info("check finished", "repo", repo, "snapshots", r.GetSnapshots(), "objects", r.GetObjectsChecked(),
-			"files_read", r.GetFilesRead(), "bytes_read", r.GetBytesRead(), "errors", len(r.GetErrors()), "took", t)
+			"files_read", r.GetFilesRead(), "packs_read", r.GetPacksRead(), "packs_total", r.GetPacksTotal(), "bytes_read", r.GetBytesRead(), "errors", len(r.GetErrors()), "took", t)
 		for _, e := range r.GetErrors() {
 			slog.Warn("check error", "repo", repo, "err", e)
 		}

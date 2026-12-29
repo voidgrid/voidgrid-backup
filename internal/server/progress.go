@@ -192,7 +192,7 @@ func (c *Controller) trackProgress(jobID string, every time.Duration, fetch func
 func (c *Controller) pollAgentProgress(jobID string, agent catalog.Agent) (stop func()) {
 	return c.trackProgress(jobID, progressEvery, func(ctx context.Context) (*agentpb.ProgressResponse, error) {
 		return withAgent(c, agent, progressTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.ProgressResponse, error) {
-			return cl.Progress(ctx, &agentpb.ProgressRequest{})
+			return cl.Progress(ctx, &agentpb.ProgressRequest{OpId: jobID})
 		})
 	})
 }

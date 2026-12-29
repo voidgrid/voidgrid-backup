@@ -18,7 +18,7 @@ func (a *Agent) DeleteSnapshot(ctx context.Context, req *agentpb.DeleteSnapshotR
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -39,7 +39,7 @@ func (a *Agent) WipeRepository(ctx context.Context, req *agentpb.WipeRepositoryR
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opAlone})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -58,7 +58,7 @@ func (a *Agent) Maintain(ctx context.Context, req *agentpb.MaintainRequest) (*ag
 		return nil, err
 	}
 	waiting := time.Now()
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -98,7 +98,7 @@ func (a *Agent) MoveRepository(ctx context.Context, req *agentpb.MoveRepositoryR
 	if err := json.Unmarshal(req.GetNewConfigJson(), &to); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "new repository config: %v", err)
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opAlone})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -117,7 +117,7 @@ func (a *Agent) TakeMaintenance(ctx context.Context, req *agentpb.TakeMaintenanc
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}

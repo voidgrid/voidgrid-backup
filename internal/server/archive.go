@@ -18,14 +18,14 @@ import (
 var ErrArchived = errors.New("this stack is archived; unarchive it first")
 
 // archiveFeature is what an agent reports when it can archive a stack, and
-// verifySnapshotFeature when it can check one snapshot alone.
+// verifyPacksFeature when it can check one snapshot by reading whole packs.
+// Agents that check it file by file are refused: that takes hours.
 const (
-	archiveFeature        = "archive"
-	verifySnapshotFeature = "verify-snapshot"
+	archiveFeature     = "archive"
+	verifyPacksFeature = "verify-packs"
 )
 
-// Archive backs a stack job's stack up a last time, checks that snapshot,
-// pins the snapshot and marks the job archived with its schedule off. The
+// Archive backs a stack job's stack up a last time, pins the snapshot and marks the job archived with its schedule off. The
 // stack is left stopped; after any failure it is started again. It blocks
 // until done and records a run.
 func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, error) {
@@ -47,6 +47,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 
 		s := job.Stack
 		req := &agentpb.BackupRequest{
+			OpId:       job.ID,
 			Repository: toProtoRepo(repo, agent.ID), Excludes: job.Excludes, LeaveStopped: true,
 			Stack: &agentpb.StackSpec{Project: s.Project, WorkingDir: s.WorkingDir,
 				Include: s.Include, Exclude: s.Exclude, Dumps: s.Dumps, Quiesce: "stop"},
@@ -83,25 +84,6 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 		}
 		run.Bytes, run.Files = backup.Bytes, backup.Files
 
-		// No file contents are read back (no sample, no test restore): that
-		// takes hours on remote storage. Listings and the existence of every
-		// blob they refer to are still checked.
-		c.setStage(job.ID, "verifying")
-		check, err := withStorageSlot(rctx, c, repo, func() (*agentpb.CheckResponse, error) {
-			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.CheckResponse, error) {
-				return cl.Check(ctx, &agentpb.CheckRequest{Repository: toProtoRepo(repo, agent.ID),
-					SnapshotId: resp.GetResults()[0].GetSnapshotId(), VerifyPercent: 0, TestRestoreMaxBytes: 0})
-			})
-		})
-		if err != nil {
-			return fmt.Errorf("not archived, verifying failed: %w", err)
-		}
-		var verified catalog.Run
-		summarizeCheck(&verified, check)
-		if verified.Status != catalog.RunSuccess {
-			return fmt.Errorf("not archived, verifying found problems:\n%s", verified.Error)
-		}
-
 		c.setStage(job.ID, "pinning the snapshot")
 		id, err := c.pinSnapshot(rctx, repo, agent, resp.GetResults()[0].GetSnapshotId(), true)
 		if err != nil {
@@ -111,11 +93,8 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 			return err
 		}
 		c.refreshAfterPin(context.WithoutCancel(rctx), job)
-		run.Summary = fmt.Sprintf("archived stack %s as %s: %d files, %s; the stack is left stopped; file contents were not read back",
+		run.Summary = fmt.Sprintf("archived stack %s as %s: %d files, %s; the stack is left stopped",
 			s.Project, shortID(id), run.Files, HumanBytes(run.Bytes))
-		if !slices.Contains(ping.GetFeatures(), verifySnapshotFeature) {
-			run.Summary += "; the whole repository was verified, upgrade the agent to verify only the archive"
-		}
 		return nil
 	})
 }

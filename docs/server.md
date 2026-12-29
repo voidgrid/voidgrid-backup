@@ -727,15 +727,27 @@ snapshots**, which forgets every snapshot in the job's list first (and keeps the
 job if that fails). That cannot be undone, and the space is released by the next
 full maintenance cycle.
 
-**Verify repository** runs a check on demand: it confirms every snapshot's
-metadata and directory listings, that every content blob still exists, spot
-checks (5% unless you change the figure beside the button) of file contents by
-downloading, decrypting and hashing them, and test restores the newest
+**Verify repository** runs a check on demand: it reads every snapshot's
+metadata and directory listings, confirms that all the data they need still
+exists, downloads a random share of that data (5% unless you change the figure
+beside the button) to decrypt and hash it, and test restores the newest
 snapshot of the job's smallest source (up to 500 MiB) to a scratch directory
-to confirm the restored file count and size match what was recorded. With
-Reed-Solomon error correction on, bitrot found along the way is repaired
-automatically. It shares the job's run lock, so it can't overlap a backup or
-restore of the same job, and shows up in run history as kind `check`.
+to confirm the restored file count and size match what was recorded. It shares
+the job's run lock, so it can't overlap a backup or restore of the same job,
+and shows up in run history as kind `check`. Other jobs on the same host carry
+on meanwhile, as long as the agent may run more than one operation at once
+(`VB_PARALLEL`, 2 by default).
+
+Each backup in the snapshot list has its own **Verify**, which downloads and
+checks all of that snapshot's data and nothing else. That covers everything a
+restore needs except writing the files to disk.
+
+Data is downloaded in whole packs, straight from the repository rather than
+the host's cache; the check keeps up to 512 MiB of packs, plus the metadata
+cache size, on disk while it runs. Nothing is verified unless you ask. Damage
+only shows when data is read, so data that is never verified or restored can
+be damaged without notice. With Reed-Solomon error correction on, small damage
+is corrected as it is read; the stored copy is not rewritten.
 
 ### Archive
 
@@ -744,10 +756,8 @@ Archive a stack when you are about to remove it and want its data kept. On the
 section is on the agent's stacks page). Archiving:
 
 1. stops the stack and backs it up, including any database dumps;
-2. checks that snapshot: its file and folder listings can be read, and all
-   the data they refer to exists in storage. File contents are not read back;
-3. pins that snapshot, so retention never deletes it;
-4. turns the job's schedule off and leaves the stack stopped.
+2. pins that snapshot, so retention never deletes it;
+3. turns the job's schedule off and leaves the stack stopped.
 
 If any step ends in an error or a warning, the stack is not archived and is
 started again. Nothing on the host is deleted: removing the stack is up to you.
@@ -755,15 +765,16 @@ started again. Nothing on the host is deleted: removing the stack is up to you.
 Data mounts are ticked for you; system paths are not. Whatever you leave
 unticked is not in the archive. A dumped database keeps running while its dump
 is taken, so rely on the dump rather than on the copy of its files. If the
-server restarts during an archive the stack can be left stopped. An agent
-older than v0.9.0-beta.39 checks every snapshot in the repository instead.
-**Verify** also reads a sample of the file contents; only a restore tests all
-of them, so restore one before deleting data you cannot afford to lose. The
-stack's agent must support archiving; upgrade older agents first.
+server restarts during an archive the stack can be left stopped. The stack's
+agent must support archiving; upgrade older agents first.
+
+An archive is not verified, and neither is any other backup. Press **Verify**
+when you want it checked. Only a restore tests all of the data, so restore one
+before deleting anything you cannot afford to lose.
 
 **Archived stacks** lists each one with its snapshot, repository, when it was
 last verified, and whether its containers are still on the host. **Restore**
-opens the snapshot, **Verify** checks the repository, and **Unarchive** releases
+opens the snapshot, **Verify** checks the archived snapshot only, and **Unarchive** releases
 the snapshot and leaves the schedule off. An archived job is left off the Jobs
 list and cannot be run, scheduled or edited. Deleting it takes an extra typed
 confirmation on the job's page. A removed stack is not detected yet.

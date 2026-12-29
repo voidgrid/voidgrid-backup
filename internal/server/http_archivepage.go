@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -125,7 +126,7 @@ next:
 }
 
 func (u *ui) archivedRow(ctx context.Context, j catalog.Job, agents []catalog.Agent, repos []catalog.Repository) archivedRow {
-	row := archivedRow{Job: u.jobRow(ctx, j, agents, repos), Verified: j.ArchivedAt, OnHost: "unknown"}
+	row := archivedRow{Job: u.jobRow(ctx, j, agents, repos), OnHost: "unknown"}
 	if snaps, err := u.c.Snapshots(ctx, j.ID); err == nil {
 		for _, s := range snaps {
 			if s.ID == j.ArchiveSnapshot {
@@ -133,11 +134,17 @@ func (u *ui) archivedRow(ctx context.Context, j catalog.Job, agents []catalog.Ag
 			}
 		}
 	}
-	// Archiving verifies; a later successful check is newer news.
-	if run, err := u.c.Catalog.LastRun(ctx, j.ID, "check"); err == nil && run.Status == catalog.RunSuccess && run.StartedAt.After(row.Verified) {
+	// Archiving does not verify, so only a check run since counts.
+	if run, err := u.c.Catalog.LastRun(ctx, j.ID, "check"); err == nil && run.Status == catalog.RunSuccess && run.StartedAt.After(row.Verified) && covers(run, j.ArchiveSnapshot) {
 		row.Verified = run.StartedAt
 	}
 	return row
+}
+
+// covers says whether a check run looked at snapshot: a repository check does,
+// a check of one other backup does not.
+func covers(run catalog.Run, snapshot string) bool {
+	return !strings.HasPrefix(run.Summary, "snapshot ") || strings.HasPrefix(run.Summary, "snapshot "+shortID(snapshot)+" ")
 }
 
 // fillOnHost asks each host that has archived stacks, all at once, whether

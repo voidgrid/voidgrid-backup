@@ -37,6 +37,7 @@ type config struct {
 	listen, healthListen, data              string
 	cacheDir                                string
 	cacheMetadataMB, cacheContentMB         int
+	parallel                                int
 	server, token                           string
 	dockerSocket, libvirtSocket, libvirtURI string
 	logs                                    *logbuf.Buffer
@@ -55,6 +56,7 @@ func main() {
 	cacheMetadataMB := envflag.Int("cache-metadata-mb", "VB_CACHE_METADATA_MB", 256, "size limit in MiB, per repository, of the cache an incremental backup needs (directories and metadata)")
 	ipv4Only := envflag.Bool("ipv4-only", "VB_IPV4_ONLY", false, "connect to SFTP and S3 storage over IPv4 only; for hosts without IPv6 whose resolver sometimes returns only an IPv6 address")
 	cacheContentMB := envflag.Int("cache-content-mb", "VB_CACHE_CONTENT_MB", 64, "size limit in MiB, per repository, of the cache of file data read back for restores and checks; 0 turns the whole cache off")
+	parallel := envflag.Int("parallel", "VB_PARALLEL", 2, "backups, checks and other operations that may run at once on this host; each uses one connection to its repository's storage")
 
 	args := os.Args[1:]
 	if len(args) > 0 && args[0] == "check" {
@@ -71,7 +73,7 @@ func main() {
 	engine.SetIPv4Only(*ipv4Only)
 	c := config{listen: *listen, healthListen: *healthListen, data: *data, server: *serverAddr, token: *token,
 		dockerSocket: *dockerSocket, libvirtSocket: *libvirtSocket, libvirtURI: *libvirtURI,
-		cacheDir: *cacheDir, cacheMetadataMB: *cacheMetadataMB, cacheContentMB: *cacheContentMB}
+		cacheDir: *cacheDir, cacheMetadataMB: *cacheMetadataMB, cacheContentMB: *cacheContentMB, parallel: *parallel}
 	if healthcheck {
 		url, err := health.LocalURL(c.healthListen, "/healthz")
 		if err != nil {
@@ -101,6 +103,7 @@ func run(c config) error {
 	if err != nil {
 		return err
 	}
+	a.SetParallel(c.parallel)
 	cache := engine.CacheConfig{Dir: c.cacheDir, MetadataBytes: int64(c.cacheMetadataMB) << 20, ContentBytes: int64(c.cacheContentMB) << 20}
 	if err := a.SetCache(cache); err != nil {
 		return err

@@ -47,7 +47,7 @@ func (a *Agent) RepoStats(ctx context.Context, req *agentpb.RepoStatsRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}

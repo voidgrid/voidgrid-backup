@@ -68,7 +68,7 @@ func (a *Agent) RestoreVM(ctx context.Context, req *agentpb.RestoreVMRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRestore})
 	if lerr != nil {
 		return nil, lerr
 	}

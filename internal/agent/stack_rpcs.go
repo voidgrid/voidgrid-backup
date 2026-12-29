@@ -74,11 +74,7 @@ func (a *Agent) StartContainers(ctx context.Context, req *agentpb.StartContainer
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
-	if lerr != nil {
-		return nil, lerr
-	}
-	defer unlock()
+	// No turn to wait for: the stack is down until this is done.
 	if err := engine.StartContainers(ctx, dk, req.GetIds()); err != nil {
 		return nil, err
 	}
@@ -91,7 +87,7 @@ func (a *Agent) PinSnapshot(ctx context.Context, req *agentpb.PinSnapshotRequest
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -116,7 +112,7 @@ func (a *Agent) RestoreStack(ctx context.Context, req *agentpb.RestoreStackReque
 			return nil, err
 		}
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRestore})
 	if lerr != nil {
 		return nil, lerr
 	}
@@ -138,7 +134,7 @@ func (a *Agent) ImportDump(ctx context.Context, req *agentpb.ImportDumpRequest) 
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRestore})
 	if lerr != nil {
 		return nil, lerr
 	}

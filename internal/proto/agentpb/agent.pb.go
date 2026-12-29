@@ -277,7 +277,9 @@ type BackupRequest struct {
 	// Stack jobs only: stop the stack for the backup and, if the backup succeeds
 	// with no warnings, leave it stopped. An older agent ignores this, so the
 	// server checks PingResponse.features first.
-	LeaveStopped  bool `protobuf:"varint,7,opt,name=leave_stopped,json=leaveStopped,proto3" json:"leave_stopped,omitempty"`
+	LeaveStopped bool `protobuf:"varint,7,opt,name=leave_stopped,json=leaveStopped,proto3" json:"leave_stopped,omitempty"`
+	// Names this run in ProgressRequest.
+	OpId          string `protobuf:"bytes,8,opt,name=op_id,json=opId,proto3" json:"op_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -359,6 +361,13 @@ func (x *BackupRequest) GetLeaveStopped() bool {
 		return x.LeaveStopped
 	}
 	return false
+}
+
+func (x *BackupRequest) GetOpId() string {
+	if x != nil {
+		return x.OpId
+	}
+	return ""
 }
 
 type PathResult struct {
@@ -2652,8 +2661,10 @@ type CheckRequest struct {
 	TestRestoreMaxBytes int64 `protobuf:"varint,3,opt,name=test_restore_max_bytes,json=testRestoreMaxBytes,proto3" json:"test_restore_max_bytes,omitempty"`
 	// Check only this snapshot, not every one in the repository. An older agent
 	// ignores it and checks them all; "verify-snapshot" in PingResponse.features
-	// says it is honoured.
-	SnapshotId    string `protobuf:"bytes,4,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	// says it is honoured, "verify-packs" that contents are read by whole packs.
+	SnapshotId string `protobuf:"bytes,4,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	// Names this run in ProgressRequest.
+	OpId          string `protobuf:"bytes,5,opt,name=op_id,json=opId,proto3" json:"op_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2716,6 +2727,13 @@ func (x *CheckRequest) GetSnapshotId() string {
 	return ""
 }
 
+func (x *CheckRequest) GetOpId() string {
+	if x != nil {
+		return x.OpId
+	}
+	return ""
+}
+
 type CheckResponse struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Snapshots        int32                  `protobuf:"varint,1,opt,name=snapshots,proto3" json:"snapshots,omitempty"`
@@ -2725,8 +2743,12 @@ type CheckResponse struct {
 	Errors           []string               `protobuf:"bytes,5,rep,name=errors,proto3" json:"errors,omitempty"`
 	TestRestore      string                 `protobuf:"bytes,6,opt,name=test_restore,json=testRestore,proto3" json:"test_restore,omitempty"` // what was test-restored, "" if skipped
 	TestRestoreError string                 `protobuf:"bytes,7,opt,name=test_restore_error,json=testRestoreError,proto3" json:"test_restore_error,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Packs of file contents downloaded and checked, and how many the snapshots
+	// use. packs_total is 0 from an agent that checks file by file.
+	PacksRead     int32 `protobuf:"varint,8,opt,name=packs_read,json=packsRead,proto3" json:"packs_read,omitempty"`
+	PacksTotal    int32 `protobuf:"varint,9,opt,name=packs_total,json=packsTotal,proto3" json:"packs_total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CheckResponse) Reset() {
@@ -2806,6 +2828,20 @@ func (x *CheckResponse) GetTestRestoreError() string {
 		return x.TestRestoreError
 	}
 	return ""
+}
+
+func (x *CheckResponse) GetPacksRead() int32 {
+	if x != nil {
+		return x.PacksRead
+	}
+	return 0
+}
+
+func (x *CheckResponse) GetPacksTotal() int32 {
+	if x != nil {
+		return x.PacksTotal
+	}
+	return 0
 }
 
 type PathUsageRequest struct {
@@ -3889,7 +3925,10 @@ func (x *MaintainResponse) GetQueuedMs() int64 {
 }
 
 type ProgressRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The op_id of the backup or check asked about. Empty means whichever is
+	// running, which is all an agent that runs one at a time can answer.
+	OpId          string `protobuf:"bytes,1,opt,name=op_id,json=opId,proto3" json:"op_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3922,6 +3961,13 @@ func (x *ProgressRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ProgressRequest.ProtoReflect.Descriptor instead.
 func (*ProgressRequest) Descriptor() ([]byte, []int) {
 	return file_agent_proto_rawDescGZIP(), []int{61}
+}
+
+func (x *ProgressRequest) GetOpId() string {
+	if x != nil {
+		return x.OpId
+	}
+	return ""
 }
 
 type ProgressResponse struct {
@@ -4074,7 +4120,7 @@ const file_agent_proto_rawDesc = "" +
 	"keepWeekly\x12!\n" +
 	"\fkeep_monthly\x18\x05 \x01(\x05R\vkeepMonthly\x12\x1f\n" +
 	"\vkeep_annual\x18\x06 \x01(\x05R\n" +
-	"keepAnnual\"\xd8\x02\n" +
+	"keepAnnual\"\xed\x02\n" +
 	"\rBackupRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
@@ -4084,7 +4130,8 @@ const file_agent_proto_rawDesc = "" +
 	"\tretention\x18\x04 \x01(\v2\".voidgridbackup.agent.v1.RetentionR\tretention\x128\n" +
 	"\x05stack\x18\x05 \x01(\v2\".voidgridbackup.agent.v1.StackSpecR\x05stack\x12/\n" +
 	"\x02vm\x18\x06 \x01(\v2\x1f.voidgridbackup.agent.v1.VMSpecR\x02vm\x12#\n" +
-	"\rleave_stopped\x18\a \x01(\bR\fleaveStopped\"\xcd\x03\n" +
+	"\rleave_stopped\x18\a \x01(\bR\fleaveStopped\x12\x13\n" +
+	"\x05op_id\x18\b \x01(\tR\x04opId\"\xcd\x03\n" +
 	"\n" +
 	"PathResult\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1f\n" +
@@ -4289,7 +4336,7 @@ const file_agent_proto_rawDesc = "" +
 	"snapshotId\x12\x1d\n" +
 	"\n" +
 	"target_dir\x18\x03 \x01(\tR\ttargetDir\x12\x16\n" +
-	"\x06define\x18\x04 \x01(\bR\x06define\"\xd0\x01\n" +
+	"\x06define\x18\x04 \x01(\bR\x06define\"\xe5\x01\n" +
 	"\fCheckRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
@@ -4297,7 +4344,8 @@ const file_agent_proto_rawDesc = "" +
 	"\x0everify_percent\x18\x02 \x01(\x01R\rverifyPercent\x123\n" +
 	"\x16test_restore_max_bytes\x18\x03 \x01(\x03R\x13testRestoreMaxBytes\x12\x1f\n" +
 	"\vsnapshot_id\x18\x04 \x01(\tR\n" +
-	"snapshotId\"\xfd\x01\n" +
+	"snapshotId\x12\x13\n" +
+	"\x05op_id\x18\x05 \x01(\tR\x04opId\"\xbd\x02\n" +
 	"\rCheckResponse\x12\x1c\n" +
 	"\tsnapshots\x18\x01 \x01(\x05R\tsnapshots\x12'\n" +
 	"\x0fobjects_checked\x18\x02 \x01(\x03R\x0eobjectsChecked\x12\x1d\n" +
@@ -4307,7 +4355,11 @@ const file_agent_proto_rawDesc = "" +
 	"bytes_read\x18\x04 \x01(\x03R\tbytesRead\x12\x16\n" +
 	"\x06errors\x18\x05 \x03(\tR\x06errors\x12!\n" +
 	"\ftest_restore\x18\x06 \x01(\tR\vtestRestore\x12,\n" +
-	"\x12test_restore_error\x18\a \x01(\tR\x10testRestoreError\"<\n" +
+	"\x12test_restore_error\x18\a \x01(\tR\x10testRestoreError\x12\x1d\n" +
+	"\n" +
+	"packs_read\x18\b \x01(\x05R\tpacksRead\x12\x1f\n" +
+	"\vpacks_total\x18\t \x01(\x05R\n" +
+	"packsTotal\"<\n" +
 	"\x10PathUsageRequest\x12\x14\n" +
 	"\x05paths\x18\x01 \x03(\tR\x05paths\x12\x12\n" +
 	"\x04walk\x18\x02 \x01(\bR\x04walk\"\xed\x01\n" +
@@ -4384,8 +4436,9 @@ const file_agent_proto_rawDesc = "" +
 	"\x10MaintainResponse\x12\x10\n" +
 	"\x03ran\x18\x01 \x01(\bR\x03ran\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1b\n" +
-	"\tqueued_ms\x18\x03 \x01(\x03R\bqueuedMs\"\x11\n" +
-	"\x0fProgressRequest\"\xc0\x02\n" +
+	"\tqueued_ms\x18\x03 \x01(\x03R\bqueuedMs\"&\n" +
+	"\x0fProgressRequest\x12\x13\n" +
+	"\x05op_id\x18\x01 \x01(\tR\x04opId\"\xc0\x02\n" +
 	"\x10ProgressResponse\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12!\n" +

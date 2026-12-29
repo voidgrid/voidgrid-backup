@@ -61,7 +61,7 @@ type Agent struct {
 
 	docker *docker.Client  // nil when no Docker socket is configured
 	hv     virt.Hypervisor // nil when no libvirt socket is configured
-	// opMu allows one backup or restore at a time on this host.
+	// opMu limits what runs at once on this host; see SetParallel.
 	opMu opLock
 
 	dir          string
@@ -74,29 +74,6 @@ type Agent struct {
 	enrolled *identity // nil until enrolled
 }
 
-// opLock lets one operation run at a time. Unlike a sync.Mutex, an operation
-// waiting for its turn gives up when its context ends: a run the operator
-// cancelled, or one that timed out on the server, must not start anyway once
-// the operation ahead of it finishes.
-type opLock struct {
-	once sync.Once
-	ch   chan struct{}
-}
-
-// lock waits for the turn and returns the func that gives it back, or the
-// context's error as a gRPC status if ctx ends first.
-func (l *opLock) lock(ctx context.Context) (unlock func(), err error) {
-	l.once.Do(func() { l.ch = make(chan struct{}, 1) })
-	if ctx.Err() == nil { // a context that is already over never takes the turn
-		select {
-		case l.ch <- struct{}{}:
-			return func() { <-l.ch }, nil
-		case <-ctx.Done():
-		}
-	}
-	return nil, status.FromContextError(ctx.Err()).Err()
-}
-
 type identity struct {
 	id   string
 	cert tls.Certificate
@@ -104,8 +81,10 @@ type identity struct {
 	cas  *x509.CertPool
 }
 
-// New loads the agent's state from dir, creating a key and a self-signed
-// certificate on first start.
+// SetParallel sets how many operations (backups, checks, restores...) may run
+// at once on this host. It is one until this is called.
+func (a *Agent) SetParallel(n int) { a.opMu.setLimit(n) }
+
 // SetCache sets Kopia's local cache for every repository this agent opens.
 func (a *Agent) SetCache(c engine.CacheConfig) error {
 	a.mu.Lock()
@@ -117,12 +96,14 @@ func (a *Agent) SetCache(c engine.CacheConfig) error {
 	return nil
 }
 
+// New loads the agent's state from dir, creating a key and a self-signed
+// certificate on first start.
 func New(dir, dockerSocket string) (*Agent, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache(), Features: []string{"archive", "verify-snapshot"}}
+	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache(), Features: []string{"archive", "verify-snapshot", "verify-packs"}}
 	if dockerSocket != "" {
 		a.docker = docker.New(dockerSocket)
 	}
@@ -144,6 +125,7 @@ func New(dir, dockerSocket string) (*Agent, error) {
 		if a.engine, err = engine.New(a.engineDir(), id.id); err != nil {
 			return nil, err
 		}
+		a.engine.Overlapping = a.opMu.overlapping
 		a.enrolled = id
 		return a, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {

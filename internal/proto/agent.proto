@@ -117,6 +117,8 @@ message BackupRequest {
   // with no warnings, leave it stopped. An older agent ignores this, so the
   // server checks PingResponse.features first.
   bool leave_stopped = 7;
+  // Names this run in ProgressRequest.
+  string op_id = 8;
 }
 
 message PathResult {
@@ -393,8 +395,10 @@ message CheckRequest {
   int64 test_restore_max_bytes = 3;
   // Check only this snapshot, not every one in the repository. An older agent
   // ignores it and checks them all; "verify-snapshot" in PingResponse.features
-  // says it is honoured.
+  // says it is honoured, "verify-packs" that contents are read by whole packs.
   string snapshot_id = 4;
+  // Names this run in ProgressRequest.
+  string op_id = 5;
 }
 
 message CheckResponse {
@@ -405,6 +409,10 @@ message CheckResponse {
   repeated string errors = 5;
   string test_restore = 6;       // what was test-restored, "" if skipped
   string test_restore_error = 7;
+  // Packs of file contents downloaded and checked, and how many the snapshots
+  // use. packs_total is 0 from an agent that checks file by file.
+  int32 packs_read = 8;
+  int32 packs_total = 9;
 }
 
 message PathUsageRequest {
@@ -530,7 +538,11 @@ message MaintainResponse {
   int64 queued_ms = 3;
 }
 
-message ProgressRequest {}
+message ProgressRequest {
+  // The op_id of the backup or check asked about. Empty means whichever is
+  // running, which is all an agent that runs one at a time can answer.
+  string op_id = 1;
+}
 
 message ProgressResponse {
   // False when no upload is running (idle, or still queued behind another

@@ -8,8 +8,8 @@ import (
 
 // The planner works on one representative day, as minutes after midnight on a
 // circle (a job that starts at 23:50 and runs 30 minutes also holds 00:00 to
-// 00:20). Jobs on one agent queue behind that agent's operation lock, so an
-// agent's jobs must not overlap at all; jobs on one repository compete for its
+// 00:20). An agent can run a few operations at once, but that room is left for
+// checks and late jobs, so an agent's jobs must not overlap at all; jobs on one repository compete for its
 // connections, so at most RepoCap of them run at once.
 
 const (

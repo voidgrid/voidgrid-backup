@@ -40,19 +40,44 @@ func TestLogProgressLogsUntilStopped(t *testing.T) {
 func TestProgressIsReportedWhileAnUploadRunsAndNotAfter(t *testing.T) {
 	ctx := context.Background()
 	e, r, src, _ := removeFixture(t)
-	if _, ok := e.Progress(); ok {
+	if _, ok := e.Progress(""); ok {
 		t.Fatal("progress reported with nothing running")
 	}
 	var during UploadProgress
 	var running bool
-	e.uploadHook = func() { during, running = e.Progress() }
+	e.uploadHook = func() { during, running = e.Progress("") }
 	if res, err := e.Backup(ctx, r, []string{src}, nil, keepOne); err != nil || res[0].Err != nil {
 		t.Fatalf("backup: %+v %v", res, err)
 	}
 	if !running || during.Path != src || during.Started.IsZero() {
 		t.Fatalf("progress during the upload: running=%v %+v", running, during)
 	}
-	if _, ok := e.Progress(); ok {
+	if _, ok := e.Progress(""); ok {
 		t.Fatal("progress still reported after the upload ended")
+	}
+}
+
+func TestProgressOfOverlappingOperations(t *testing.T) {
+	e := newEngine(t, "host-a")
+	report := func(path string) func() UploadProgress {
+		return func() UploadProgress { return UploadProgress{Path: path} }
+	}
+	endA := e.track(WithOp(context.Background(), "a"), report("/a"))
+	endB := e.track(WithOp(context.Background(), "b"), report("/b"))
+	for name, want := range map[string]string{"a": "/a", "b": "/b"} {
+		if p, ok := e.Progress(name); !ok || p.Path != want {
+			t.Fatalf("%s: %+v %v", name, p, ok)
+		}
+	}
+	if _, ok := e.Progress("queued"); ok {
+		t.Fatal("a queued operation was given another's progress")
+	}
+	endA()
+	if p, ok := e.Progress(""); !ok || p.Path != "/b" {
+		t.Fatalf("unnamed: %+v %v", p, ok)
+	}
+	endB()
+	if _, ok := e.Progress(""); ok {
+		t.Fatal("still running")
 	}
 }

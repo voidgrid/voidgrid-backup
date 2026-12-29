@@ -19,16 +19,13 @@ import (
 )
 
 // CheckOptions controls a repository check.
-// verifyParallelism is how many objects are checked at once. Over remote
-// storage each read waits for a round trip, so more in flight finishes sooner.
-const verifyParallelism = 16
-
 type CheckOptions struct {
 	// SnapshotID checks that snapshot alone; "" checks every snapshot.
 	SnapshotID string
-	// VerifyPercent of file contents is downloaded, decrypted and hashed
-	// (0-100). All snapshot metadata and directory listings are always
-	// checked, as is the existence of every content blob.
+	// VerifyPercent of the packs holding file contents is downloaded whole,
+	// and everything the snapshots use from them decrypted and hashed (0-100).
+	// All snapshot metadata and directory listings are always checked, as is
+	// the existence of every pack.
 	VerifyPercent float64
 	// TestRestoreMaxBytes caps the test restore: the newest snapshot of this
 	// host's smallest source at or under the cap is restored to a scratch
@@ -39,7 +36,9 @@ type CheckOptions struct {
 type CheckResult struct {
 	Snapshots        int
 	ObjectsChecked   int64
-	FilesRead        int64
+	FilesRead        int64 // files whose every piece was in a pack that was read
+	PacksRead        int
+	PacksTotal       int // packs of file contents the snapshots use
 	BytesRead        int64
 	Errors           []string // first verify errors
 	TestRestore      string   // what was test-restored, "" if skipped
@@ -52,11 +51,13 @@ func (r CheckResult) OK() bool { return len(r.Errors) == 0 && r.TestRestoreError
 // Check verifies the repository and, optionally, does a test restore.
 func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResult, error) {
 	var res CheckResult
-	rep, err := e.open(ctx, r)
+	prog := &checkProgress{start: time.Now()}
+	defer e.track(ctx, prog.report)()
+	rep, closeRep, err := e.openFresh(ctx, r)
 	if err != nil {
 		return res, err
 	}
-	defer tidy.CloseCtx(ctx, "repository", rep)
+	defer closeRep()
 
 	var ids []manifest.ID
 	if opt.SnapshotID != "" {
@@ -75,49 +76,24 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 	}
 	res.Snapshots = len(mans)
 
-	pct := opt.VerifyPercent
-	if pct < 0 {
-		pct = 0
-	}
-	if pct > 100 {
-		pct = 100
-	}
-	vopts := snapshotfs.VerifierOptions{VerifyFilesPercent: pct, MaxErrors: 20, Parallelism: verifyParallelism}
-	if dr, ok := rep.(repo.DirectRepository); ok {
-		bm, err := blob.ReadBlobMap(ctx, dr.BlobReader())
-		if err != nil {
+	c := &packCheck{rep: rep, percent: opt.VerifyPercent, prog: prog, packs: map[blob.ID]*packPlan{}}
+	if c.percent < 100 {
+		// Packs that are not read are at least known to exist. Reading them all
+		// proves that by itself, without the listing.
+		if c.blobs, err = blob.ReadBlobMap(ctx, rep.BlobReader()); err != nil {
 			return res, fmt.Errorf("read blob list: %w", err)
 		}
-		vopts.BlobMap = bm
 	}
-	v := snapshotfs.NewVerifier(ctx, rep, vopts)
-	vres, verr := v.InParallel(ctx, func(tw *snapshotfs.TreeWalker) error {
-		for _, m := range mans {
-			if m.RootEntry == nil {
-				continue
-			}
-			root, err := snapshotfs.SnapshotRoot(rep, m)
-			if err != nil {
-				return err
-			}
-			name := fmt.Sprintf("%v@%v", m.Source, m.StartTime.ToTime().Format(time.RFC3339))
-			if err := tw.Process(ctx, root, name); err != nil {
-				// Errors found while walking are already counted by the
-				// walker; only a refusal before the walk starts (an entry
-				// with no object ID) is news.
-				if _, n := tw.GetErrors(); n == 0 {
-					tw.ReportError(ctx, name, err)
-				}
-			}
-		}
-		return nil
-	})
-	res.ObjectsChecked = vres.Stats.ProcessedObjectCount
-	res.FilesRead = vres.Stats.ReadFileCount
-	res.BytesRead = vres.Stats.ReadBytes
-	res.Errors = append(res.Errors, vres.ErrorStrings...)
-	if len(res.Errors) == 0 && verr != nil {
-		res.Errors = append(res.Errors, verr.Error())
+	if err := walkSnapshots(ctx, rep, mans, c, &res); err != nil {
+		return res, err
+	}
+	var problems []string
+	res.PacksTotal = len(c.packs)
+	res.PacksRead, res.BytesRead, problems = c.readPacks(ctx)
+	res.Errors = append(res.Errors, problems...)
+	res.ObjectsChecked, res.FilesRead = c.objects.Load(), c.files.Load()
+	if err := ctx.Err(); err != nil {
+		return res, err // cut short: neither good nor bad news
 	}
 	if len(res.Errors) > 10 {
 		res.Errors = append(res.Errors[:10], fmt.Sprintf("... and %d more", len(res.Errors)-10))
@@ -127,6 +103,40 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 		res.TestRestore, res.TestRestoreError = e.testRestore(ctx, rep, mans, opt.TestRestoreMaxBytes)
 	}
 	return res, nil
+}
+
+// walkSnapshots reads every folder listing of mans, handing each object to c.
+func walkSnapshots(ctx context.Context, rep repo.Repository, mans []*snapshot.Manifest, c *packCheck, res *CheckResult) error {
+	tw, err := snapshotfs.NewTreeWalker(ctx, snapshotfs.TreeWalkerOptions{
+		EntryCallback: c.visit, Parallelism: verifyParallelism, MaxErrors: maxVerifyErrors})
+	if err != nil {
+		return err
+	}
+	defer tw.Close(ctx)
+	for _, m := range mans {
+		if m.RootEntry == nil {
+			continue
+		}
+		root, err := snapshotfs.SnapshotRoot(rep, m)
+		if err != nil {
+			res.Errors = append(res.Errors, err.Error())
+			continue
+		}
+		name := fmt.Sprintf("%v@%v", m.Source, m.StartTime.ToTime().Format(time.RFC3339))
+		if err := tw.Process(ctx, root, name); err != nil {
+			// Errors found while walking are already counted by the walker;
+			// only a refusal before the walk starts (an entry with no object
+			// ID) is news.
+			if _, n := tw.GetErrors(); n == 0 {
+				tw.ReportError(ctx, name, err)
+			}
+		}
+	}
+	errs, _ := tw.GetErrors()
+	for _, err := range errs {
+		res.Errors = append(res.Errors, err.Error())
+	}
+	return nil
 }
 
 // testRestore restores the newest snapshot of this host's smallest source

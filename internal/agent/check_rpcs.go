@@ -13,13 +13,13 @@ func (a *Agent) Check(ctx context.Context, req *agentpb.CheckRequest) (*agentpb.
 	if err != nil {
 		return nil, err
 	}
-	unlock, lerr := a.opMu.lock(ctx)
+	unlock, lerr := a.opMu.lock(ctx, op{kind: opRepo})
 	if lerr != nil {
 		return nil, lerr
 	}
 	defer unlock()
 	logStarted("check started", r.ID, "verify_percent", req.GetVerifyPercent())
-	res, err := a.engine.Check(engine.WithNetworkRetry(ctx), r, engine.CheckOptions{
+	res, err := a.engine.Check(engine.WithNetworkRetry(engine.WithOp(ctx, req.GetOpId())), r, engine.CheckOptions{
 		VerifyPercent:       req.GetVerifyPercent(),
 		TestRestoreMaxBytes: req.GetTestRestoreMaxBytes(),
 		SnapshotID:          req.GetSnapshotId(),
@@ -35,5 +35,7 @@ func (a *Agent) Check(ctx context.Context, req *agentpb.CheckRequest) (*agentpb.
 		Errors:           res.Errors,
 		TestRestore:      res.TestRestore,
 		TestRestoreError: res.TestRestoreError,
+		PacksRead:        safeint.Int32(res.PacksRead),
+		PacksTotal:       safeint.Int32(res.PacksTotal),
 	}, nil
 }

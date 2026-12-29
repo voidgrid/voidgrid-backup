@@ -46,9 +46,20 @@ command line wins over the environment.
 | `-ipv4-only` | `VB_IPV4_ONLY` | `false` | Connect to SFTP and S3 storage over IPv4 only (also notification webhooks and OIDC, which use Go's default HTTP transport; not SMTP). Off by default, so IPv6 works. Turn it on for a host with no IPv6 whose resolver sometimes answers with only an IPv6 address, which fails with `network is unreachable`. |
 | `-cache-metadata-mb` | `VB_CACHE_METADATA_MB` | `256` | Size limit, in MiB per repository, of the cache an incremental backup needs |
 | `-cache-content-mb` | `VB_CACHE_CONTENT_MB` | `64` | Size limit, in MiB per repository, of the cache of file data read back for restores and checks. `0` turns the whole cache off. |
+| `-parallel` | `VB_PARALLEL` | `2` | Operations (backups, checks, restores, maintenance) that may run at once on this host. Each uses one connection to its repository's storage. `1` runs them one after another. |
 
 A socket that doesn't exist at start disables that feature with a warning in
 the log; the rest keeps working.
+
+### Running operations at once
+
+`VB_PARALLEL` (2 by default) is how many operations the agent runs side by
+side. Some never overlap, whatever the number: two backups of the same stack or
+VM, a restore with a backup or another restore, and anything with a repository
+being wiped or moved. A long check therefore holds up nothing but those last
+two, unless every place is taken. Each running operation uses its own memory
+and one storage connection; the server still keeps the total under the
+connection limit set on its Repositories page.
 
 ## Kopia's local cache
 

@@ -1,6 +1,6 @@
 {{define "archive"}}{{template "top" .}}
   <h2>Archive</h2>
-  <p class="hint">Archiving takes a last backup of a stack you are about to remove: the stack is stopped, backed up, checked without reading the files back, and left stopped, and retention keeps that snapshot.</p>
+  <p class="hint">Archiving takes a last backup of a stack you are about to remove: the stack is stopped, backed up and left stopped. Nothing is verified until you press Verify, and retention keeps that snapshot.</p>
 
   <h2>Archive a stack</h2>
   <div class="card">
@@ -47,11 +47,11 @@
           <td>{{when .Job.ArchivedAt}}</td>
           <td class="mono">{{short .Job.ArchiveSnapshot}}{{if .Size}} · {{bytes .Size}}{{end}}</td>
           <td>{{.Job.Repo}}</td>
-          <td>{{when .Verified}}</td>
+          <td>{{if .Verified.IsZero}}<span class="muted">not yet</span>{{else}}{{when .Verified}}{{end}}</td>
           <td>{{.OnHost}}</td>
           <td>
             <a href="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}">Restore</a>
-            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/check"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Verify</button></form>
+            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}/verify"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Verify</button></form>
             <form class="inline" method="post" action="/jobs/{{.Job.ID}}/unarchive"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Unarchive</button></form>
           </td>
         </tr>

@@ -23,6 +23,7 @@ import (
 	"github.com/kopia/kopia/repo/blob/filesystem"
 	"github.com/kopia/kopia/repo/blob/s3"
 	"github.com/kopia/kopia/repo/blob/sftp"
+	"github.com/kopia/kopia/repo/blob/sharded"
 	"github.com/kopia/kopia/repo/content"
 	"github.com/kopia/kopia/repo/maintenance"
 	"github.com/kopia/kopia/repo/manifest"
@@ -141,12 +142,15 @@ type Engine struct {
 	uid, gid int
 	cache    CacheConfig
 
-	// The upload in progress, for Progress. One at a time: the agent runs a
-	// single backup at once.
-	progMu    sync.Mutex
-	prog      *upload.CountingUploadProgress
-	progPath  string
-	progStart time.Time
+	// Overlapping, when set, says whether other operations are running too.
+	Overlapping func() bool
+	// connMu guards the first connection to a repository.
+	connMu sync.Mutex
+
+	// The uploads and checks in progress, by the name in their context, for
+	// Progress.
+	progMu sync.Mutex
+	prog   map[string]*running
 	// uploadHook, when set (tests), runs once the upload is registered and
 	// before its first byte is read.
 	uploadHook func()
@@ -393,7 +397,7 @@ func (e *Engine) takeSnapshot(ctx context.Context, rep repo.Repository, si snaps
 			var err error
 			stop := logProgress(si.Path, progress)
 			defer stop()
-			defer e.trackUpload(si.Path, progress)()
+			defer e.trackUpload(ctx, si.Path, progress)()
 			if e.uploadHook != nil {
 				e.uploadHook()
 			}
@@ -728,30 +732,9 @@ func (e *Engine) openOnce(ctx context.Context, r Repo) (repo.Repository, error) 
 	if err := r.Config.Validate(); err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(e.dir, r.ID+"-"+r.Config.Fingerprint())
-	cfgFile := filepath.Join(dir, "repository.config")
-	if _, err := os.Stat(cfgFile); errors.Is(err, fs.ErrNotExist) {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return nil, err
-		}
-		st, err := storage(ctx, r.Config, false)
-		if err != nil {
-			return nil, err
-		}
-		err = repo.Connect(ctx, cfgFile, st, r.Password, &repo.ConnectOptions{
-			ClientOptions:  repo.ClientOptions{Hostname: e.hostname, Username: Username, ReadOnly: e.readOnly},
-			CachingOptions: e.cachingFor(dir),
-		})
-		tidy.CloseCtx(ctx, "storage", st)
-		if err != nil {
-			return nil, fmt.Errorf("connect to repository: %w", err)
-		}
-		e.adoptCache(ctx, r, dir, cfgFile)
-	} else if err != nil {
+	cfgFile, dir, err := e.connect(ctx, r)
+	if err != nil {
 		return nil, err
-	}
-	if err := syncCaching(ctx, cfgFile, e.cachingFor(dir)); err != nil {
-		return nil, fmt.Errorf("set up the repository cache: %w", err)
 	}
 	rep, err := repo.Open(ctx, cfgFile, r.Password, &repo.Options{})
 	if err != nil {
@@ -761,7 +744,49 @@ func (e *Engine) openOnce(ctx context.Context, r Repo) (repo.Repository, error) 
 	return rep, nil
 }
 
+// connect makes sure the repository's Kopia config exists and is up to date,
+// one repository at a time.
+func (e *Engine) connect(ctx context.Context, r Repo) (cfgFile, dir string, err error) {
+	e.connMu.Lock()
+	defer e.connMu.Unlock()
+	dir = filepath.Join(e.dir, r.ID+"-"+r.Config.Fingerprint())
+	cfgFile = filepath.Join(dir, "repository.config")
+	if _, err := os.Stat(cfgFile); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", "", err
+		}
+		st, err := storage(ctx, r.Config, false)
+		if err != nil {
+			return "", "", err
+		}
+		err = repo.Connect(ctx, cfgFile, st, r.Password, &repo.ConnectOptions{
+			ClientOptions:  repo.ClientOptions{Hostname: e.hostname, Username: Username, ReadOnly: e.readOnly},
+			CachingOptions: e.cachingFor(dir),
+		})
+		tidy.CloseCtx(ctx, "storage", st)
+		if err != nil {
+			return "", "", fmt.Errorf("connect to repository: %w", err)
+		}
+		// Not from under an operation that may still be using the old one.
+		if e.Overlapping == nil || !e.Overlapping() {
+			e.adoptCache(ctx, r, dir, cfgFile)
+		}
+	} else if err != nil {
+		return "", "", err
+	}
+	if err := syncCaching(ctx, cfgFile, e.cachingFor(dir)); err != nil {
+		return "", "", fmt.Errorf("set up the repository cache: %w", err)
+	}
+	return cfgFile, dir, nil
+}
+
 func storage(ctx context.Context, c repocfg.Config, create bool) (blob.Storage, error) {
+	return storageListing(ctx, c, create, 0)
+}
+
+// storageListing is storage with the number of folders listed at once over
+// SFTP; 0 keeps Kopia's default of one.
+func storageListing(ctx context.Context, c repocfg.Config, create bool, listParallelism int) (blob.Storage, error) {
 	switch c.Kind {
 	case repocfg.KindSFTP:
 		s := c.SFTP
@@ -777,6 +802,7 @@ func storage(ctx context.Context, c repocfg.Config, create bool) (blob.Storage, 
 			Password:       s.Password,
 			Keyfile:        s.KeyFile,
 			KnownHostsData: knownHosts,
+			Options:        sharded.Options{ListParallelism: listParallelism},
 		}, create)
 	case repocfg.KindS3:
 		s := c.S3
