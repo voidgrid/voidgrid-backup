@@ -88,3 +88,27 @@ func TestPinnedSnapshotSurvivesRetention(t *testing.T) {
 		t.Fatal("retention kept a released snapshot")
 	}
 }
+
+func TestCheckOneSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := newStackFixture(t)
+	var last string
+	for range 2 {
+		res, err := f.e.BackupStack(ctx, f.r, f.dk, f.spec(), Retention{Latest: 5})
+		if err != nil || res.Err != nil {
+			t.Fatalf("backup: %+v %v", res, err)
+		}
+		last = res.SnapshotID
+	}
+	all, err := f.e.Check(ctx, f.r, CheckOptions{})
+	if err != nil || all.Snapshots != 2 {
+		t.Fatalf("whole repository: %+v %v", all, err)
+	}
+	one, err := f.e.Check(ctx, f.r, CheckOptions{SnapshotID: last, VerifyPercent: 100})
+	if err != nil || one.Snapshots != 1 || one.FilesRead == 0 || !one.OK() {
+		t.Fatalf("one snapshot: %+v %v", one, err)
+	}
+	if _, err := f.e.Check(ctx, f.r, CheckOptions{SnapshotID: "0123456789abcdef0123456789abcdef"}); err == nil {
+		t.Fatal("a missing snapshot passed the check")
+	}
+}

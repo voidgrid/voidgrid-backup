@@ -17,10 +17,14 @@ import (
 // ErrArchived refuses anything that would change or back up an archived job.
 var ErrArchived = errors.New("this stack is archived; unarchive it first")
 
-// archiveFeature is what an agent reports when it can archive a stack.
-const archiveFeature = "archive"
+// archiveFeature is what an agent reports when it can archive a stack, and
+// verifySnapshotFeature when it can check one snapshot alone.
+const (
+	archiveFeature        = "archive"
+	verifySnapshotFeature = "verify-snapshot"
+)
 
-// Archive backs a stack job's stack up a last time, verifies the repository,
+// Archive backs a stack job's stack up a last time, verifies that snapshot,
 // pins the snapshot and marks the job archived with its schedule off. The
 // stack is left stopped; after any failure it is started again. It blocks
 // until done and records a run.
@@ -83,7 +87,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 		check, err := withStorageSlot(rctx, c, repo, func() (*agentpb.CheckResponse, error) {
 			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.CheckResponse, error) {
 				return cl.Check(ctx, &agentpb.CheckRequest{Repository: toProtoRepo(repo, agent.ID),
-					VerifyPercent: checkVerifyPercent, TestRestoreMaxBytes: checkTestRestoreMaxBytes})
+					SnapshotId: resp.GetResults()[0].GetSnapshotId(), VerifyPercent: checkVerifyPercent, TestRestoreMaxBytes: checkTestRestoreMaxBytes})
 			})
 		})
 		if err != nil {
@@ -106,6 +110,9 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 		c.refreshAfterPin(context.WithoutCancel(rctx), job)
 		run.Summary = fmt.Sprintf("archived stack %s as %s: %d files, %s; the stack is left stopped",
 			s.Project, shortID(id), run.Files, HumanBytes(run.Bytes))
+		if !slices.Contains(ping.GetFeatures(), verifySnapshotFeature) {
+			run.Summary += "; the whole repository was verified, upgrade the agent to verify only the archive"
+		}
 		return nil
 	})
 }

@@ -2650,8 +2650,12 @@ type CheckRequest struct {
 	// Test-restore the newest snapshot of the smallest source at or under this
 	// cap, and compare file count and size with what it recorded. 0 skips it.
 	TestRestoreMaxBytes int64 `protobuf:"varint,3,opt,name=test_restore_max_bytes,json=testRestoreMaxBytes,proto3" json:"test_restore_max_bytes,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Check only this snapshot, not every one in the repository. An older agent
+	// ignores it and checks them all; "verify-snapshot" in PingResponse.features
+	// says it is honoured.
+	SnapshotId    string `protobuf:"bytes,4,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CheckRequest) Reset() {
@@ -2703,6 +2707,13 @@ func (x *CheckRequest) GetTestRestoreMaxBytes() int64 {
 		return x.TestRestoreMaxBytes
 	}
 	return 0
+}
+
+func (x *CheckRequest) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
 }
 
 type CheckResponse struct {
@@ -4278,13 +4289,15 @@ const file_agent_proto_rawDesc = "" +
 	"snapshotId\x12\x1d\n" +
 	"\n" +
 	"target_dir\x18\x03 \x01(\tR\ttargetDir\x12\x16\n" +
-	"\x06define\x18\x04 \x01(\bR\x06define\"\xaf\x01\n" +
+	"\x06define\x18\x04 \x01(\bR\x06define\"\xd0\x01\n" +
 	"\fCheckRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
 	"repository\x12%\n" +
 	"\x0everify_percent\x18\x02 \x01(\x01R\rverifyPercent\x123\n" +
-	"\x16test_restore_max_bytes\x18\x03 \x01(\x03R\x13testRestoreMaxBytes\"\xfd\x01\n" +
+	"\x16test_restore_max_bytes\x18\x03 \x01(\x03R\x13testRestoreMaxBytes\x12\x1f\n" +
+	"\vsnapshot_id\x18\x04 \x01(\tR\n" +
+	"snapshotId\"\xfd\x01\n" +
 	"\rCheckResponse\x12\x1c\n" +
 	"\tsnapshots\x18\x01 \x01(\x05R\tsnapshots\x12'\n" +
 	"\x0fobjects_checked\x18\x02 \x01(\x03R\x0eobjectsChecked\x12\x1d\n" +

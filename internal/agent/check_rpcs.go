@@ -22,6 +22,7 @@ func (a *Agent) Check(ctx context.Context, req *agentpb.CheckRequest) (*agentpb.
 	res, err := a.engine.Check(engine.WithNetworkRetry(ctx), r, engine.CheckOptions{
 		VerifyPercent:       req.GetVerifyPercent(),
 		TestRestoreMaxBytes: req.GetTestRestoreMaxBytes(),
+		SnapshotID:          req.GetSnapshotId(),
 	})
 	if err != nil {
 		return nil, err

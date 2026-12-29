@@ -11,6 +11,7 @@ import (
 
 	"github.com/kopia/kopia/repo"
 	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/manifest"
 	"github.com/kopia/kopia/snapshot"
 	"github.com/kopia/kopia/snapshot/snapshotfs"
 
@@ -19,6 +20,8 @@ import (
 
 // CheckOptions controls a repository check.
 type CheckOptions struct {
+	// SnapshotID checks that snapshot alone; "" checks every snapshot.
+	SnapshotID string
 	// VerifyPercent of file contents is downloaded, decrypted and hashed
 	// (0-100). All snapshot metadata and directory listings are always
 	// checked, as is the existence of every content blob.
@@ -51,8 +54,15 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 	}
 	defer tidy.CloseCtx(ctx, "repository", rep)
 
-	ids, err := snapshot.ListSnapshotManifests(ctx, rep, nil, nil)
-	if err != nil {
+	var ids []manifest.ID
+	if opt.SnapshotID != "" {
+		// Loaded on its own first: a missing snapshot must fail the check, not
+		// leave nothing to verify.
+		if _, err := snapshot.LoadSnapshot(ctx, rep, manifest.ID(opt.SnapshotID)); err != nil {
+			return res, fmt.Errorf("load snapshot %s: %w", opt.SnapshotID, err)
+		}
+		ids = []manifest.ID{manifest.ID(opt.SnapshotID)}
+	} else if ids, err = snapshot.ListSnapshotManifests(ctx, rep, nil, nil); err != nil {
 		return res, err
 	}
 	mans, err := snapshot.LoadSnapshots(ctx, rep, ids)

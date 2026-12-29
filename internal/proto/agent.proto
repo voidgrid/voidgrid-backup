@@ -391,6 +391,10 @@ message CheckRequest {
   // Test-restore the newest snapshot of the smallest source at or under this
   // cap, and compare file count and size with what it recorded. 0 skips it.
   int64 test_restore_max_bytes = 3;
+  // Check only this snapshot, not every one in the repository. An older agent
+  // ignores it and checks them all; "verify-snapshot" in PingResponse.features
+  // says it is honoured.
+  string snapshot_id = 4;
 }
 
 message CheckResponse {
