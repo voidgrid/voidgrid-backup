@@ -104,6 +104,11 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 	// Jobs.
 	rows := make([]jobRow, 0, len(jobs))
 	for _, j := range jobs {
+		// An archived stack is meant not to run: only a failed restore or check
+		// of it still wants attention.
+		if !j.ArchivedAt.IsZero() {
+			continue
+		}
 		rows = append(rows, u.jobRow(ctx, j, agents, repos))
 	}
 	var okN, partialN, failedN, neverN, runningN int
@@ -135,16 +140,18 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 		// the job's last backup was fine. It shows until a later run of that kind
 		// succeeds or someone acknowledges it.
 		for _, o := range u.attention(ctx, row.ID) {
-			lvl := "warn"
-			if o.Status == catalog.RunFailed {
-				lvl = "bad"
-			}
-			attn = append(attn, statusLine{Label: strings.ToUpper(o.Kind[:1]) + o.Kind[1:], Level: lvl,
-				Text: fmt.Sprintf("%s of %s %s %s", o.Kind, row.Name, o.Status, ago(o.StartedAt)),
-				Href: "/jobs/" + row.ID, Ack: fmt.Sprintf("/jobs/%s/runs/%d/ack", row.ID, o.ID)})
+			attn = append(attn, attentionLine(row.Name, o))
 		}
 		if row.Enabled && !row.Next.IsZero() && (next.IsZero() || row.Next.Before(next)) {
 			next, nextName = row.Next, row.Name
+		}
+	}
+	for _, j := range jobs {
+		if j.ArchivedAt.IsZero() {
+			continue
+		}
+		for _, o := range u.attention(ctx, j.ID) {
+			attn = append(attn, attentionLine(j.Name, o))
 		}
 	}
 	jl := statusLine{Label: "Jobs", Href: "/jobs", Level: "ok"}
@@ -245,12 +252,23 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 	u.render(w, http.StatusOK, "status", p)
 }
 
-// attention is the latest restore, check and import of a job that did not
+// attentionLine is the Status row for a run of job that did not succeed.
+func attentionLine(job string, o catalog.Run) statusLine {
+	lvl := "warn"
+	if o.Status == catalog.RunFailed {
+		lvl = "bad"
+	}
+	return statusLine{Label: strings.ToUpper(o.Kind[:1]) + o.Kind[1:], Level: lvl,
+		Text: fmt.Sprintf("%s of %s %s %s", o.Kind, job, o.Status, ago(o.StartedAt)),
+		Href: "/jobs/" + o.JobID, Ack: fmt.Sprintf("/jobs/%s/runs/%d/ack", o.JobID, o.ID)}
+}
+
+// attention is the latest restore, check, import and archive of a job that did not
 // succeed and that nobody has acknowledged. A later success of the same kind
 // replaces it.
 func (u *ui) attention(ctx context.Context, jobID string) []catalog.Run {
 	var out []catalog.Run
-	for _, kind := range []string{"restore", "check", "import"} {
+	for _, kind := range []string{"restore", "check", "import", "archive"} {
 		run, err := u.c.Catalog.LastRun(ctx, jobID, kind)
 		if err != nil || !run.AckedAt.IsZero() {
 			continue

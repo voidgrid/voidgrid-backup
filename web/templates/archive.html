@@ -1,0 +1,65 @@
+{{define "archive"}}{{template "top" .}}
+  <h2>Archive</h2>
+  <p class="hint">Archiving takes a last backup of a stack you are about to remove: the stack is stopped, backed up, verified and left stopped, and retention keeps that snapshot.</p>
+
+  <h2>Archive a stack</h2>
+  <div class="card">
+    <form class="grid" method="get" action="/archive">
+      <label>Host <select name="agent">{{$picked := .Agent.ID}}{{range .Agents}}<option value="{{.ID}}" {{if eq .ID $picked}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <div class="actions"><button type="submit" {{if not .Agents}}disabled{{end}}>Show stacks</button></div>
+    </form>
+  </div>
+  {{if .Picked}}
+    {{if not .Stacks}}{{if not .Error}}<div class="card"><div class="empty">No stacks on {{.Agent.Name}} left to archive.</div></div>{{end}}{{end}}
+    {{if and .Stacks (not .Repos)}}<p class="hint">A stack without a job needs a repository first.</p>{{end}}
+    {{$agent := .Agent}}{{$repos := .Repos}}{{$default := .DefaultRepo}}
+    {{range .Stacks}}
+    <h3><span class="fold-name">{{.Stack.Project}}</span> <span class="muted mono">{{.Stack.WorkingDir}}</span></h3>
+    {{template "archiveform" (dict "View" . "Agent" $agent "Repos" $repos "Default" $default "From" "archive")}}
+    {{end}}
+  {{end}}
+
+  <div id="archive-lists">
+  {{if .Running}}
+  <h2>Archiving now</h2>
+  <div class="card">
+    <table>
+      <thead><tr><th>Stack</th><th>Host</th><th>Progress</th></tr></thead>
+      <tbody>
+      {{range .Running}}
+        <tr><td><a href="/jobs/{{.ID}}">{{.Stack.Project}}</a></td><td>{{.Agent}}</td><td><span class="running">running</span>{{with .Progress}} <span class="muted prog" title="{{.Dir}}">{{.Text}}</span>{{end}}</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+
+  <h2>Archived stacks</h2>
+  <div class="card">
+    {{if .Rows}}
+    <table>
+      <thead><tr><th>Stack</th><th>Host</th><th>Archived</th><th>Snapshot</th><th>Repository</th><th>Verified</th><th>On the host</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td><a href="/jobs/{{.Job.ID}}">{{.Job.Stack.Project}}</a></td>
+          <td>{{.Job.Agent}}</td>
+          <td>{{when .Job.ArchivedAt}}</td>
+          <td class="mono">{{short .Job.ArchiveSnapshot}}{{if .Size}} · {{bytes .Size}}{{end}}</td>
+          <td>{{.Job.Repo}}</td>
+          <td>{{when .Verified}}</td>
+          <td>{{.OnHost}}</td>
+          <td>
+            <a href="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}">Restore</a>
+            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/check"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Verify</button></form>
+            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/unarchive"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Unarchive</button></form>
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<div class="empty">Nothing archived yet.</div>{{end}}
+  </div>
+  </div>
+  {{if .Running}}<div id="live" data-ids="archive-lists" data-every="3000" hidden></div>{{end}}
+{{template "bottom" .}}{{end}}

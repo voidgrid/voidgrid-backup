@@ -37,6 +37,7 @@ func NewHandler(c *Controller) http.Handler {
 	}
 	u := &ui{c: c, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
 		"ago":       ago,
+		"dict":      dict,
 		"took":      took,
 		"tookRun":   tookRun,
 		"tookMaint": tookMaint,
@@ -128,6 +129,7 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("GET /agents/{id}/stacks", u.stacks)
 	mux.HandleFunc("POST /agents/{id}/stacks/archive", u.archiveStack)
 	mux.HandleFunc("POST /jobs/{id}/unarchive", u.unarchiveJob)
+	mux.HandleFunc("GET /archive", u.archivePage)
 	mux.HandleFunc("POST /jobs/stack", u.addStackJob)
 	mux.HandleFunc("GET /agents/{id}/vms", u.vms)
 	mux.HandleFunc("POST /jobs/vm", u.addVMJob)
@@ -626,6 +628,7 @@ type jobsPage struct {
 	RepoAgents map[string]string
 	Defaults   map[string]string
 	Form       url.Values
+	Archived   int    // jobs left off the list because their stack is archived
 	Sort       string // active sort column, "" for the stored order
 	Desc       bool
 	// ConvertOffer: schedules saved before beta.14 may still hold UTC hours.
@@ -650,6 +653,10 @@ func (u *ui) renderJobs(w http.ResponseWriter, r *http.Request, code int, p jobs
 		return
 	}
 	for _, j := range jobs {
+		if !j.ArchivedAt.IsZero() {
+			p.Archived++
+			continue
+		}
 		p.Jobs = append(p.Jobs, u.jobRow(ctx, j, p.Agents, p.Repos))
 	}
 	p.RepoAgents = map[string]string{}

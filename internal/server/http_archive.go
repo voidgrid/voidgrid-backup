@@ -30,13 +30,21 @@ func (u *ui) archiveStack(w http.ResponseWriter, r *http.Request) {
 		redirectNotice(w, r, back, "Not archived: "+err.Error())
 		return
 	}
+	if u.c.IsRunning(job.ID) {
+		redirectNotice(w, r, back, ErrRunning.Error())
+		return
+	}
 	ctx := context.WithoutCancel(r.Context()) // the archive outlives the request
 	go func() {
 		if _, err := u.c.Archive(ctx, job.ID); err != nil && !errors.Is(err, ErrRunning) {
 			slog.Error("archive stack", "job", job.ID, "err", err)
 		}
 	}()
-	redirectNotice(w, r, "/jobs/"+job.ID, "Archiving "+sc.Project+". The stack is stopped while it is backed up and verified; the result appears under Runs.")
+	to := "/jobs/" + job.ID
+	if f.Get("from") == "archive" {
+		to = "/archive"
+	}
+	redirectNotice(w, r, to, "Archiving "+sc.Project+". The stack is stopped while it is backed up and verified; the result appears under Runs.")
 }
 
 // archiveJob is the job an archive of the stack runs as: the one already

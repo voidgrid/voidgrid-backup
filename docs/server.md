@@ -734,6 +734,34 @@ along the way is repaired automatically. It shares the job's run lock, so it
 can't overlap a backup or restore of the same job, and shows up in run
 history as kind `check`.
 
+### Archive
+
+Archive a stack when you are about to remove it and want its data kept. On the
+**Archive** page pick a host and open **Archive…** under a stack (the same
+section is on the agent's stacks page). Archiving:
+
+1. stops the stack and backs it up, including any database dumps;
+2. verifies the repository;
+3. pins that snapshot, so retention never deletes it;
+4. turns the job's schedule off and leaves the stack stopped.
+
+If any step ends in an error or a warning, the stack is not archived and is
+started again. Nothing on the host is deleted: removing the stack is up to you.
+
+Data mounts are ticked for you; system paths are not. Whatever you leave
+unticked is not in the archive. A dumped database keeps running while its dump
+is taken, so rely on the dump rather than on the copy of its files. Verifying
+checks the whole repository, so damage to another job's data also stops an
+archive. If the server restarts during an archive the stack can be left
+stopped. The stack's agent must support archiving; upgrade older agents first.
+
+**Archived stacks** lists each one with its snapshot, repository, when it was
+last verified, and whether its containers are still on the host. **Restore**
+opens the snapshot, **Verify** checks the repository, and **Unarchive** releases
+the snapshot and leaves the schedule off. An archived job is left off the Jobs
+list and cannot be run, scheduled or edited. Deleting it takes an extra typed
+confirmation on the job's page. A removed stack is not detected yet.
+
 ### Runs
 
 | Status | Meaning |

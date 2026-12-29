@@ -2,6 +2,7 @@
   <h2>Jobs</h2>
   {{if .ConvertOffer}}<div class="notice">Schedules saved before v0.9.0-beta.14 were read as UTC and may still hold UTC hours. <a href="/jobs/convert-utc">Review and convert them to {{$.TZ}}</a>, once.</div>{{end}}
   <div id="jobs-table">
+  {{if .Archived}}<p class="hint"><a href="/archive">{{.Archived}} archived</a></p>{{end}}
   <div class="card">
     {{if .Jobs}}
     <table>

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,21 @@ func TestArchiveStack(t *testing.T) {
 	snaps, err := c.Snapshots(ctx, job.ID)
 	if err != nil || len(snaps) != 1 || snaps[0].ID != got.ArchiveSnapshot {
 		t.Fatalf("snapshots: %+v, archived %s, %v", snaps, got.ArchiveSnapshot, err)
+	}
+
+	srv := httptest.NewServer(NewHandler(c))
+	defer srv.Close()
+	client := authedClient(t, c, srv)
+	page := get(t, client, srv.URL+"/archive", "Archived stacks")
+	for _, want := range []string{"notes", "still present", "/jobs/" + job.ID + "/snapshots/" + got.ArchiveSnapshot, "Unarchive"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("archive page lacks %q:\n%s", want, page)
+		}
+	}
+	get(t, client, srv.URL+"/jobs", "1 archived")
+	picked := get(t, client, srv.URL+"/archive?agent="+job.AgentID, "left to archive")
+	if strings.Contains(picked, "Stop and archive") {
+		t.Fatal("an archived stack is offered for archiving again")
 	}
 
 	if _, err := c.RunJob(ctx, job.ID, "manual"); !errors.Is(err, ErrArchived) {
