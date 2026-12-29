@@ -117,3 +117,19 @@ func TestArchiveRefusesAnOlderAgent(t *testing.T) {
 		t.Fatalf("the stack was touched: %v", calls)
 	}
 }
+
+func TestVerifyPercentSetting(t *testing.T) {
+	ctx := context.Background()
+	c := newController(t)
+	if got := c.VerifyPercent(ctx); got != 5 {
+		t.Fatalf("default = %d", got)
+	}
+	if err := c.SetVerifyPercent(ctx, "25"); err != nil || c.VerifyPercent(ctx) != 25 {
+		t.Fatalf("set: %d %v", c.VerifyPercent(ctx), err)
+	}
+	for _, bad := range []string{"101", "-1", "some"} {
+		if err := c.SetVerifyPercent(ctx, bad); err == nil {
+			t.Fatalf("%q was accepted", bad)
+		}
+	}
+}

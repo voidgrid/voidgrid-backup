@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -36,10 +37,12 @@ const (
 
 // Check defaults. A full byte-for-byte verify of a large repository is
 // expensive to run on demand, so this checks all snapshot metadata and blob
-// existence (always done) plus a spot check of file contents, and test
+// existence (always done) plus a spot check of file contents (the operator's
+// percentage), and test
 // restores small sources in full.
 const (
-	checkVerifyPercent       = 10
+	defaultVerifyPercent     = 5
+	verifyPercentKey         = "verify_percent"
 	checkTestRestoreMaxBytes = 500 << 20 // 500 MiB
 )
 
@@ -530,6 +533,7 @@ func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, e
 	if run.ID, err = c.Catalog.StartRun(ctx, jobID, run.Kind, run.Trigger, run.StartedAt); err != nil {
 		return catalog.Run{}, err
 	}
+	percent := c.VerifyPercent(ctx)
 	c.setStage(jobID, "verifying")
 	defer c.setStage(jobID, "")
 	slog.Info("check started", "job", jobID, "agent", agent.Name)
@@ -539,7 +543,7 @@ func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, e
 		return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.CheckResponse, error) {
 			return cl.Check(ctx, &agentpb.CheckRequest{
 				Repository:          toProtoRepo(repo, agent.ID),
-				VerifyPercent:       checkVerifyPercent,
+				VerifyPercent:       float64(percent),
 				TestRestoreMaxBytes: checkTestRestoreMaxBytes,
 			})
 		})
@@ -550,6 +554,7 @@ func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, e
 		run.Status, run.Error = catalog.RunFailed, runError(err)
 	} else {
 		summarizeCheck(&run, resp)
+		run.Summary += fmt.Sprintf(" (%d%% of files sampled)", percent)
 	}
 	if ferr := c.finishRun(ctx, run); ferr != nil {
 		slog.Error("record run", "job", jobID, "err", ferr)
@@ -557,6 +562,28 @@ func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, e
 	slog.Info("check finished", "job", jobID, "status", run.Status, "summary", run.Summary, "err", run.Error)
 	c.notifyOnFailure(context.WithoutCancel(ctx), job.Name, run)
 	return run, nil
+}
+
+// VerifyPercent is the share of file contents a verification reads back.
+func (c *Controller) VerifyPercent(ctx context.Context) int {
+	v, err := c.Catalog.GetSetting(ctx, verifyPercentKey)
+	if err != nil || v == "" {
+		return defaultVerifyPercent
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 || n > 100 {
+		return defaultVerifyPercent
+	}
+	return n
+}
+
+// SetVerifyPercent keeps the share for this and later verifications.
+func (c *Controller) SetVerifyPercent(ctx context.Context, percent string) error {
+	n, err := strconv.Atoi(strings.TrimSpace(percent))
+	if err != nil || n < 0 || n > 100 {
+		return errors.New("the share of files to verify must be a whole number from 0 to 100")
+	}
+	return c.Catalog.SetSetting(ctx, verifyPercentKey, strconv.Itoa(n))
 }
 
 func summarizeCheck(run *catalog.Run, resp *agentpb.CheckResponse) {

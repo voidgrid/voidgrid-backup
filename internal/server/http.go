@@ -763,6 +763,7 @@ type jobPage struct {
 	// the server: only when the job's agent is unreachable and the server can
 	// open the repository.
 	AgentDown, ServerOK bool
+	VerifyPercent       int // share of file contents Verify reads back
 }
 
 func (u *ui) job(w http.ResponseWriter, r *http.Request) {
@@ -778,7 +779,7 @@ func (u *ui) job(w http.ResponseWriter, r *http.Request) {
 	}
 	agents, _ := u.c.Catalog.ListAgents(ctx)
 	repos, _ := u.c.Catalog.ListRepositories(ctx)
-	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos)}
+	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), VerifyPercent: u.c.VerifyPercent(ctx)}
 	if p.Runs, err = u.c.Catalog.ListRuns(ctx, j.ID, 25); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -944,6 +945,13 @@ func (u *ui) checkJob(w http.ResponseWriter, r *http.Request) {
 	if u.c.IsRunning(id) {
 		redirectNotice(w, r, "/jobs/"+id, ErrRunning.Error())
 		return
+	}
+	// The Archive page's button sends no figure and uses the saved one.
+	if v := r.FormValue("percent"); v != "" {
+		if err := u.c.SetVerifyPercent(r.Context(), v); err != nil {
+			redirectNotice(w, r, "/jobs/"+id, err.Error())
+			return
+		}
 	}
 	ctx := context.WithoutCancel(r.Context()) // the check outlives the request
 	go func() {

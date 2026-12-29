@@ -729,13 +729,13 @@ full maintenance cycle.
 
 **Verify repository** runs a check on demand: it confirms every snapshot's
 metadata and directory listings, that every content blob still exists, spot
-checks (~10%) of file contents by downloading, decrypting and hashing them,
-and test restores the newest snapshot of the job's smallest source (up to
-500 MiB) to a scratch directory to confirm the restored file count and size
-match what was recorded. With Reed-Solomon error correction on, bitrot found
-along the way is repaired automatically. It shares the job's run lock, so it
-can't overlap a backup or restore of the same job, and shows up in run
-history as kind `check`.
+checks (5% unless you change the figure beside the button) of file contents by
+downloading, decrypting and hashing them, and test restores the newest
+snapshot of the job's smallest source (up to 500 MiB) to a scratch directory
+to confirm the restored file count and size match what was recorded. With
+Reed-Solomon error correction on, bitrot found along the way is repaired
+automatically. It shares the job's run lock, so it can't overlap a backup or
+restore of the same job, and shows up in run history as kind `check`.
 
 ### Archive
 

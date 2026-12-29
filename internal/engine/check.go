@@ -19,6 +19,10 @@ import (
 )
 
 // CheckOptions controls a repository check.
+// verifyParallelism is how many objects are checked at once. Over remote
+// storage each read waits for a round trip, so more in flight finishes sooner.
+const verifyParallelism = 16
+
 type CheckOptions struct {
 	// SnapshotID checks that snapshot alone; "" checks every snapshot.
 	SnapshotID string
@@ -78,7 +82,7 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 	if pct > 100 {
 		pct = 100
 	}
-	vopts := snapshotfs.VerifierOptions{VerifyFilesPercent: pct, MaxErrors: 20, Parallelism: 4}
+	vopts := snapshotfs.VerifierOptions{VerifyFilesPercent: pct, MaxErrors: 20, Parallelism: verifyParallelism}
 	if dr, ok := rep.(repo.DirectRepository); ok {
 		bm, err := blob.ReadBlobMap(ctx, dr.BlobReader())
 		if err != nil {
