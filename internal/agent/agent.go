@@ -56,6 +56,8 @@ type Agent struct {
 	cache  engine.CacheConfig // applied to the engine now and when it is created at enrolment
 	// LogBuf, if set, holds this process's recent log lines for the Logs RPC.
 	LogBuf *logbuf.Buffer
+	// Features is what Ping reports this agent supports.
+	Features []string
 
 	docker *docker.Client  // nil when no Docker socket is configured
 	hv     virt.Hypervisor // nil when no libvirt socket is configured
@@ -120,7 +122,7 @@ func New(dir, dockerSocket string) (*Agent, error) {
 		return nil, err
 	}
 	host, _ := os.Hostname()
-	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache()}
+	a := &Agent{dir: dir, hostname: host, cache: engine.DefaultCache(), Features: []string{"archive"}}
 	if dockerSocket != "" {
 		a.docker = docker.New(dockerSocket)
 	}
@@ -236,6 +238,7 @@ func (a *Agent) Ping(context.Context, *agentpb.PingRequest) (*agentpb.PingRespon
 		Version:  version.Version,
 		UnixTime: time.Now().Unix(),
 		Uid:      safeint.Int32(os.Geteuid()),
+		Features: a.Features,
 	}
 	c, err := caps.Current()
 	if err != nil {

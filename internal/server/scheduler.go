@@ -67,6 +67,11 @@ func (c *Controller) noteScheduleChange(ctx context.Context, jobID string) error
 // a schedule change: the job waits for its next scheduled start instead of
 // running at once for the starts it missed while it was off.
 func (c *Controller) SetJobEnabled(ctx context.Context, id string, enabled bool) error {
+	if enabled {
+		if err := c.refuseArchived(ctx, id); err != nil {
+			return err
+		}
+	}
 	if err := c.Catalog.SetJobEnabled(ctx, id, enabled); err != nil {
 		return err
 	}

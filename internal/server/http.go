@@ -126,6 +126,8 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/restore-stack", u.restoreStack)
 	mux.HandleFunc("POST /jobs/{id}/snapshots/{sid}/import", u.importDump)
 	mux.HandleFunc("GET /agents/{id}/stacks", u.stacks)
+	mux.HandleFunc("POST /agents/{id}/stacks/archive", u.archiveStack)
+	mux.HandleFunc("POST /jobs/{id}/unarchive", u.unarchiveJob)
 	mux.HandleFunc("POST /jobs/stack", u.addStackJob)
 	mux.HandleFunc("GET /agents/{id}/vms", u.vms)
 	mux.HandleFunc("POST /jobs/vm", u.addVMJob)
@@ -971,6 +973,10 @@ func (u *ui) deleteJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.FormValue("confirm") != j.Name {
 		redirectNotice(w, r, "/jobs/"+id, "Type the job name to confirm deletion.")
+		return
+	}
+	if !j.ArchivedAt.IsZero() && r.FormValue("confirm_archived") != "delete archive" {
+		redirectNotice(w, r, "/jobs/"+id, "This stack is archived: also type \"delete archive\" to delete it.")
 		return
 	}
 	n, err := u.c.DeleteJobOn(r.Context(), id, r.FormValue("snapshots") == "1", r.FormValue("on"))

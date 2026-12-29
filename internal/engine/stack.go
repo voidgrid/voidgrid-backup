@@ -56,6 +56,9 @@ type StackSpec struct {
 	Excludes   []string          // gitignore-style rules applied to everything
 	Dumps      map[string]string // service -> dump kind
 	Quiesce    string
+	// LeaveStopped stops the stack for the backup and leaves it stopped if the
+	// backup is clean, for archiving a stack that is about to be removed.
+	LeaveStopped bool
 }
 
 // StackManifest is stored in every stack snapshot so it can be restored
@@ -221,7 +224,18 @@ func (e *Engine) backupStack(ctx context.Context, rep repo.Repository, dk *docke
 	root := virtualfs.NewStaticDirectory(spec.Project, entries)
 
 	quiesce := func(upload func() error) error { return upload() }
-	if found && (spec.Quiesce == QuiescePause || spec.Quiesce == QuiesceStop) {
+	// With LeaveStopped the containers are not resumed here: whether they stay
+	// stopped depends on how the whole backup went.
+	var stopped []string
+	if spec.LeaveStopped {
+		quiesce = func(upload func() error) error {
+			var err error
+			if stopped, err = stopContainers(ctx, dk, stack, spec.Dumps); err != nil {
+				return err
+			}
+			return upload()
+		}
+	} else if found && (spec.Quiesce == QuiescePause || spec.Quiesce == QuiesceStop) {
 		quiesce = func(upload func() error) error {
 			return withQuiesced(ctx, dk, stack, spec.Dumps, spec.Quiesce, upload)
 		}
@@ -235,6 +249,64 @@ func (e *Engine) backupStack(ctx context.Context, rep repo.Repository, dk *docke
 	})
 	for _, err := range dumpErrs.list() {
 		res.Warnings = append(res.Warnings, err.Error())
+	}
+	if spec.LeaveStopped {
+		res = finishLeaveStopped(ctx, dk, stack, spec.Dumps, stopped, res)
+	}
+	return res
+}
+
+// stopContainers stops the stack's running containers, except those being
+// dumped (they must run to be dumped) and this agent. On a failure it starts
+// again what it had stopped.
+func stopContainers(ctx context.Context, dk *docker.Client, st docker.Stack, keep map[string]string) ([]string, error) {
+	var stopped []string
+	for _, svc := range st.Services {
+		if _, ok := keep[svc.Name]; ok || svc.State != "running" || isSelf(svc) {
+			continue
+		}
+		if err := dk.Stop(ctx, svc.ContainerID); err != nil {
+			return nil, errors.Join(fmt.Errorf("stop %s: %w", svc.Name, err), StartContainers(ctx, dk, stopped))
+		}
+		stopped = append(stopped, svc.ContainerID)
+	}
+	return stopped, nil
+}
+
+// StartContainers starts the containers again, last stopped first.
+func StartContainers(ctx context.Context, dk *docker.Client, ids []string) error {
+	var errs []error
+	for i := len(ids) - 1; i >= 0; i-- {
+		if err := dk.Start(context.WithoutCancel(ctx), ids[i]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// finishLeaveStopped leaves the stack stopped after a clean backup, stopping
+// the dumped databases too, and starts it again after anything less.
+func finishLeaveStopped(ctx context.Context, dk *docker.Client, st docker.Stack, dumps map[string]string, stopped []string, res PathResult) PathResult {
+	clean := res.Err == nil && res.Errors == 0 && len(res.Warnings) == 0
+	if clean {
+		for _, svc := range st.Services {
+			if _, dumped := dumps[svc.Name]; !dumped || svc.State != "running" || isSelf(svc) {
+				continue
+			}
+			if err := dk.Stop(context.WithoutCancel(ctx), svc.ContainerID); err != nil {
+				res.Warnings = append(res.Warnings, "stop "+svc.Name+": "+err.Error())
+				clean = false
+				break
+			}
+			stopped = append(stopped, svc.ContainerID)
+		}
+	}
+	if clean {
+		res.Stopped = stopped
+		return res
+	}
+	if err := StartContainers(ctx, dk, stopped); err != nil {
+		res.Warnings = append(res.Warnings, "starting the stack again: "+err.Error())
 	}
 	return res
 }

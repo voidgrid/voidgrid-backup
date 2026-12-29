@@ -27,6 +27,12 @@ service Agent {
   rpc ListDirectory(ListDirectoryRequest) returns (ListDirectoryResponse);
   rpc Restore(RestoreRequest) returns (RestoreResponse);
 
+  // Archiving a stack. StartContainers starts again what a backup with
+  // leave_stopped stopped, when the archive fails afterwards. PinSnapshot keeps
+  // a snapshot from retention (or releases it); Kopia gives it a new ID.
+  rpc StartContainers(StartContainersRequest) returns (StartContainersResponse);
+  rpc PinSnapshot(PinSnapshotRequest) returns (PinSnapshotResponse);
+
   // Docker compose stacks.
   rpc ListStacks(ListStacksRequest) returns (ListStacksResponse);
   rpc RestoreStack(RestoreStackRequest) returns (RestoreResponse);
@@ -107,6 +113,10 @@ message BackupRequest {
   StackSpec stack = 5;
   // Set for a VM job; paths is then empty.
   VMSpec vm = 6;
+  // Stack jobs only: stop the stack for the backup and, if the backup succeeds
+  // with no warnings, leave it stopped. An older agent ignores this, so the
+  // server checks PingResponse.features first.
+  bool leave_stopped = 7;
 }
 
 message PathResult {
@@ -153,6 +163,8 @@ message BackupResponse {
   // How long the request waited for the agent to finish earlier operations
   // before it started. 0 from an agent that predates the field.
   int64 queued_ms = 2;
+  // Containers a leave_stopped backup stopped and left stopped.
+  repeated string stopped_containers = 3;
 }
 
 message ListSnapshotsRequest {
@@ -240,6 +252,25 @@ message PingResponse {
   int32 uid = 5;
   // Capabilities the agent lacks, "CAP_X: cannot ..." (empty when it has all).
   repeated string missing_capabilities = 6;
+  // What this agent supports beyond the first release, e.g. "archive".
+  repeated string features = 7;
+}
+
+message StartContainersRequest {
+  repeated string ids = 1;
+}
+
+message StartContainersResponse {}
+
+message PinSnapshotRequest {
+  Repository repository = 1;
+  string snapshot_id = 2;
+  bool pinned = 3;
+}
+
+message PinSnapshotResponse {
+  // The snapshot's ID now.
+  string snapshot_id = 1;
 }
 
 message ListStacksRequest {}

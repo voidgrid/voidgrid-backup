@@ -308,6 +308,9 @@ func (c *Controller) UpdateJob(ctx context.Context, id string, in JobInput) (cat
 	if err != nil {
 		return catalog.Job{}, err
 	}
+	if !old.ArchivedAt.IsZero() {
+		return catalog.Job{}, ErrArchived
+	}
 	j := old
 	j.Name = strings.TrimSpace(in.Name)
 	j.Excludes = nonEmpty(in.Excludes)
@@ -349,6 +352,9 @@ func (c *Controller) SetSchedule(ctx context.Context, id, schedule string) error
 	if err != nil {
 		return err
 	}
+	if !j.ArchivedAt.IsZero() {
+		return ErrArchived
+	}
 	was := j.Schedule
 	j.Schedule = strings.TrimSpace(schedule)
 	if j.Schedule != "" {
@@ -370,6 +376,9 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 	job, repo, agent, err := c.jobContext(ctx, jobID)
 	if err != nil {
 		return catalog.Run{}, err
+	}
+	if !job.ArchivedAt.IsZero() {
+		return catalog.Run{}, ErrArchived
 	}
 	run := catalog.Run{JobID: jobID, Kind: "backup", Trigger: trigger, StartedAt: time.Now()}
 	if run.ID, err = c.Catalog.StartRun(ctx, jobID, run.Kind, trigger, run.StartedAt); err != nil {

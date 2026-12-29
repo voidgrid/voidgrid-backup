@@ -28,7 +28,40 @@
       </tbody>
     </table>
   </div>
-  {{if .Job}}
+  {{if or $repos .Job}}{{if or (not .Job) .Job.ArchivedAt.IsZero}}
+  <details class="card" style="margin-top:10px">
+    <summary>Archive… <span class="muted">a last backup of a stack you are about to remove</span></summary>
+    <div>
+    <form class="grid" method="post" action="/agents/{{$agent.ID}}/stacks/archive">
+      <input type="hidden" name="project" value="{{.Stack.Project}}">
+      <input type="hidden" name="working_dir" value="{{.Stack.WorkingDir}}">
+      <p class="hint wide">The stack is stopped, backed up, verified and left stopped. If anything fails it is started again. Nothing on the host is deleted.</p>
+      {{if not .Job}}<label>Repository <select name="repository" required>{{if not $.DefaultRepo}}<option value="" selected disabled>Choose a repository…</option>{{end}}{{range $repos}}<option value="{{.ID}}" {{if eq .ID $.DefaultRepo}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+      {{if .Mounts}}
+      <fieldset>
+        <legend>Mounts to archive</legend>
+        <p class="hint wide">Everything is ticked: what you untick is not in the archive, and may be lost when you remove the stack.</p>
+        {{range .Mounts}}<label class="check wide"><input type="hidden" name="mount" value="{{.Source}}"><input type="checkbox" name="include" value="{{.Source}}" {{if .Archive}}checked{{end}}> <span class="mono">{{.Source}}</span></label>{{end}}
+      </fieldset>
+      {{end}}
+      {{if .Dumps}}
+      <fieldset>
+        <legend>Database dumps</legend>
+        {{range .Dumps}}
+          <label>{{.Service}} <span class="muted">detected {{.Suggested}}</span>
+            <select name="dump:{{.Service}}">{{$def := .Default}}{{range $k := list "none" "postgres" "mariadb" "redis"}}<option value="{{$k}}" {{if eq $k $def}}selected{{end}}>{{$k}}</option>{{end}}</select></label>
+        {{end}}
+      </fieldset>
+      {{end}}
+      <label>Type <span class="mono">{{.Stack.Project}}</span> to confirm <input name="confirm" autocomplete="off"></label>
+      <div class="actions"><button class="danger" type="submit">Stop and archive</button></div>
+    </form>
+    </div>
+  </details>
+  {{end}}{{end}}
+  {{if and .Job (not .Job.ArchivedAt.IsZero)}}
+  <p class="hint">Archived as <a href="/jobs/{{.Job.ID}}">{{.Job.Name}}</a>. Unarchive it there to back it up again.</p>
+  {{else if .Job}}
   <h3>Backup job <a href="/jobs/{{.Job.ID}}">{{.Job.Name}}</a></h3>
   {{template "jobeditform" .Edit}}
   {{else if not $repos}}

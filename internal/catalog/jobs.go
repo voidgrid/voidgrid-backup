@@ -55,6 +55,10 @@ type Job struct {
 	Keep         Retention    `json:"keep"`
 	Enabled      bool         `json:"enabled"`
 	CreatedAt    time.Time    `json:"created_at"`
+	// ArchivedAt is zero unless the stack was archived; ArchiveSnapshot is then
+	// the pinned snapshot.
+	ArchivedAt      time.Time `json:"archived_at"`
+	ArchiveSnapshot string    `json:"archive_snapshot,omitempty"`
 }
 
 // StackConfig is what a stack job backs up for one compose project.
@@ -244,6 +248,16 @@ func (c *Catalog) SetJobEnabled(ctx context.Context, id string, enabled bool) er
 	return c.update(ctx, `UPDATE jobs SET enabled = ? WHERE id = ?`, boolInt(enabled), id)
 }
 
+// SetJobArchived marks a job archived with its pinned snapshot and turns its
+// schedule off. A zero time clears the mark and leaves the schedule off.
+func (c *Catalog) SetJobArchived(ctx context.Context, id string, at time.Time, snapshotID string) error {
+	when := ""
+	if !at.IsZero() {
+		when = formatTime(at)
+	}
+	return c.update(ctx, `UPDATE jobs SET archived_at = ?, archive_snapshot = ?, enabled = 0 WHERE id = ?`, when, snapshotID, id)
+}
+
 // DeleteJob removes a job and its run history. Snapshots in the repository
 // are untouched.
 func (c *Catalog) DeleteJob(ctx context.Context, id string) error {
@@ -251,7 +265,8 @@ func (c *Catalog) DeleteJob(ctx context.Context, id string) error {
 }
 
 const jobCols = `id, name, kind, agent_id, repository_id, paths, excludes, stack, vm, schedule,
-	keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, enabled, created_at`
+	keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, enabled, created_at,
+	archived_at, archive_snapshot`
 
 func (c *Catalog) Job(ctx context.Context, id string) (Job, error) {
 	return scanJob(c.db.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE id = ?`, id))
@@ -282,9 +297,10 @@ func scanJob(s scanner) (Job, error) {
 	var j Job
 	var paths, excludes, stack, vm, created string
 	var enabled int
+	var archived string
 	err := s.Scan(&j.ID, &j.Name, &j.Kind, &j.AgentID, &j.RepositoryID, &paths, &excludes, &stack, &vm, &j.Schedule,
 		&j.Keep.Latest, &j.Keep.Hourly, &j.Keep.Daily, &j.Keep.Weekly, &j.Keep.Monthly, &j.Keep.Annual,
-		&enabled, &created)
+		&enabled, &created, &archived, &j.ArchiveSnapshot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -310,6 +326,11 @@ func scanJob(s scanner) (Job, error) {
 		return Job{}, err
 	}
 	j.Enabled = enabled != 0
+	if archived != "" {
+		if j.ArchivedAt, err = time.Parse(time.RFC3339Nano, archived); err != nil {
+			return Job{}, err
+		}
+	}
 	if j.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
 		return Job{}, err
 	}

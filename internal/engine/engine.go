@@ -67,6 +67,7 @@ type PathResult struct {
 	Errors     int
 	Pruned     int
 	PrunedIDs  []string // snapshots retention deleted as part of this backup
+	Stopped    []string // containers a LeaveStopped stack backup left stopped
 	Start, End int64    // Unix seconds
 	Incomplete string   // why the snapshot is incomplete, "" if complete
 	Err        error    // the path was not backed up

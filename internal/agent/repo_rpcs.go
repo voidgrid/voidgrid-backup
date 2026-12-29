@@ -81,7 +81,7 @@ func (a *Agent) Backup(ctx context.Context, req *agentpb.BackupRequest) (*agentp
 func (a *Agent) runBackup(ctx context.Context, r engine.Repo, req *agentpb.BackupRequest, keep engine.Retention) (*agentpb.BackupResponse, error) {
 	logBackupStarted(r.ID, req)
 	if spec := req.GetStack(); spec != nil {
-		return a.backupStack(ctx, r, spec, keep)
+		return a.backupStack(ctx, r, spec, req.GetLeaveStopped(), keep)
 	}
 	if spec := req.GetVm(); spec != nil {
 		return a.backupVM(ctx, r, spec, keep)

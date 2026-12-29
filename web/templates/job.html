@@ -3,17 +3,18 @@
   <div class="row" id="job-head">
     <h2 style="margin:0">{{$job.Name}}</h2>
     {{if $job.Running}}<span class="running">running</span>{{with $job.Progress}}<span class="muted prog" title="{{.Dir}}">{{.Text}}</span>{{end}}{{end}}
-    <form method="post" action="/jobs/{{$job.ID}}/run" class="row" style="flex-wrap:nowrap;gap:10px"><button type="submit" {{if $job.Running}}disabled{{end}}>Back up now</button>
-      <label class="check" style="white-space:nowrap" title="After the backup, run a full maintenance cycle on its repository even if none is due. It holds the agent until it finishes. Skipped if the backup fails."><input type="checkbox" name="maintain" value="1"> then run maintenance</label></form>
+    {{if $job.ArchivedAt.IsZero}}<form method="post" action="/jobs/{{$job.ID}}/run" class="row" style="flex-wrap:nowrap;gap:10px"><button type="submit" {{if $job.Running}}disabled{{end}}>Back up now</button>
+      <label class="check" style="white-space:nowrap" title="After the backup, run a full maintenance cycle on its repository even if none is due. It holds the agent until it finishes. Skipped if the backup fails."><input type="checkbox" name="maintain" value="1"> then run maintenance</label></form>{{end}}
     <form method="post" action="/jobs/{{$job.ID}}/check"><button class="plain" type="submit" {{if $job.Running}}disabled{{end}}>Verify repository</button></form>
     {{if $job.Running}}<form method="post" action="/jobs/{{$job.ID}}/cancel" onsubmit="return confirm('Cancel the run in progress? It ends as failed and an alert is sent.')"><button class="plain" type="submit">Cancel</button></form>{{end}}
-    {{if not $job.Running}}<a href="/jobs/{{$job.ID}}/edit"><button class="plain" type="button">Edit</button></a>{{end}}
-    <form method="post" action="/jobs/{{$job.ID}}/toggle"><button class="plain" type="submit">{{if $job.Enabled}}Disable schedule{{else}}Enable schedule{{end}}</button></form>
+    {{if and $job.ArchivedAt.IsZero (not $job.Running)}}<a href="/jobs/{{$job.ID}}/edit"><button class="plain" type="button">Edit</button></a>{{end}}
+    {{if $job.ArchivedAt.IsZero}}<form method="post" action="/jobs/{{$job.ID}}/toggle"><button class="plain" type="submit">{{if $job.Enabled}}Disable schedule{{else}}Enable schedule{{end}}</button></form>{{end}}
     {{if not $job.Running}}
     <details class="job-delete" id="delete">
       <summary>Delete…</summary>
       <form class="grid" method="post" action="/jobs/{{$job.ID}}/delete">
         <label>Type <span class="mono">{{$job.Name}}</span> to confirm <input name="confirm" autocomplete="off"></label>
+        {{if not $job.ArchivedAt.IsZero}}<label class="wide">This stack is archived. Type <span class="mono">delete archive</span> as well <input name="confirm_archived" autocomplete="off"></label>{{end}}
         <label class="check wide"><input type="checkbox" name="snapshots" value="1"> Also delete its snapshots ({{len .Snapshots}} listed). This can't be undone: the data is released by the next maintenance cycle.</label>
         {{if and .AgentDown .ServerOK}}<label class="wide">Delete the snapshots through
           <select name="on"><option value="">{{$job.Agent}} (unreachable now)</option><option value="server">the server</option></select>
@@ -24,6 +25,11 @@
     </details>
     {{end}}
   </div>
+
+  {{if not $job.ArchivedAt.IsZero}}
+  <div class="notice">Archived {{when $job.ArchivedAt}} as snapshot <span class="mono">{{short $job.ArchiveSnapshot}}</span>. The schedule is off and retention keeps that snapshot.
+    <form class="inline" method="post" action="/jobs/{{$job.ID}}/unarchive"><button class="plain" type="submit" {{if $job.Running}}disabled{{end}}>Unarchive</button></form></div>
+  {{end}}
 
   <h2>Details</h2>
   <div class="card">

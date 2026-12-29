@@ -233,6 +233,9 @@ func (c *Controller) DeleteSnapshotOn(ctx context.Context, jobID, snapshotID, on
 	if !slices.ContainsFunc(snaps, func(s catalog.Snapshot) bool { return s.ID == snapshotID }) {
 		return errors.New("that snapshot is not in the job's list; refresh the list from the repository first")
 	}
+	if snapshotID == job.ArchiveSnapshot {
+		return errors.New("this is the archived stack's snapshot; unarchive the stack before deleting it")
+	}
 	switch on {
 	case "":
 	case ServerHost:

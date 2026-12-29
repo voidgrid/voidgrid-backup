@@ -27,6 +27,8 @@ const (
 	Agent_ListSnapshots_FullMethodName    = "/voidgridbackup.agent.v1.Agent/ListSnapshots"
 	Agent_ListDirectory_FullMethodName    = "/voidgridbackup.agent.v1.Agent/ListDirectory"
 	Agent_Restore_FullMethodName          = "/voidgridbackup.agent.v1.Agent/Restore"
+	Agent_StartContainers_FullMethodName  = "/voidgridbackup.agent.v1.Agent/StartContainers"
+	Agent_PinSnapshot_FullMethodName      = "/voidgridbackup.agent.v1.Agent/PinSnapshot"
 	Agent_ListStacks_FullMethodName       = "/voidgridbackup.agent.v1.Agent/ListStacks"
 	Agent_RestoreStack_FullMethodName     = "/voidgridbackup.agent.v1.Agent/RestoreStack"
 	Agent_ImportDump_FullMethodName       = "/voidgridbackup.agent.v1.Agent/ImportDump"
@@ -68,6 +70,11 @@ type AgentClient interface {
 	ListSnapshots(ctx context.Context, in *ListSnapshotsRequest, opts ...grpc.CallOption) (*ListSnapshotsResponse, error)
 	ListDirectory(ctx context.Context, in *ListDirectoryRequest, opts ...grpc.CallOption) (*ListDirectoryResponse, error)
 	Restore(ctx context.Context, in *RestoreRequest, opts ...grpc.CallOption) (*RestoreResponse, error)
+	// Archiving a stack. StartContainers starts again what a backup with
+	// leave_stopped stopped, when the archive fails afterwards. PinSnapshot keeps
+	// a snapshot from retention (or releases it); Kopia gives it a new ID.
+	StartContainers(ctx context.Context, in *StartContainersRequest, opts ...grpc.CallOption) (*StartContainersResponse, error)
+	PinSnapshot(ctx context.Context, in *PinSnapshotRequest, opts ...grpc.CallOption) (*PinSnapshotResponse, error)
 	// Docker compose stacks.
 	ListStacks(ctx context.Context, in *ListStacksRequest, opts ...grpc.CallOption) (*ListStacksResponse, error)
 	RestoreStack(ctx context.Context, in *RestoreStackRequest, opts ...grpc.CallOption) (*RestoreResponse, error)
@@ -187,6 +194,26 @@ func (c *agentClient) Restore(ctx context.Context, in *RestoreRequest, opts ...g
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(RestoreResponse)
 	err := c.cc.Invoke(ctx, Agent_Restore_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) StartContainers(ctx context.Context, in *StartContainersRequest, opts ...grpc.CallOption) (*StartContainersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartContainersResponse)
+	err := c.cc.Invoke(ctx, Agent_StartContainers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) PinSnapshot(ctx context.Context, in *PinSnapshotRequest, opts ...grpc.CallOption) (*PinSnapshotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PinSnapshotResponse)
+	err := c.cc.Invoke(ctx, Agent_PinSnapshot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,6 +394,11 @@ type AgentServer interface {
 	ListSnapshots(context.Context, *ListSnapshotsRequest) (*ListSnapshotsResponse, error)
 	ListDirectory(context.Context, *ListDirectoryRequest) (*ListDirectoryResponse, error)
 	Restore(context.Context, *RestoreRequest) (*RestoreResponse, error)
+	// Archiving a stack. StartContainers starts again what a backup with
+	// leave_stopped stopped, when the archive fails afterwards. PinSnapshot keeps
+	// a snapshot from retention (or releases it); Kopia gives it a new ID.
+	StartContainers(context.Context, *StartContainersRequest) (*StartContainersResponse, error)
+	PinSnapshot(context.Context, *PinSnapshotRequest) (*PinSnapshotResponse, error)
 	// Docker compose stacks.
 	ListStacks(context.Context, *ListStacksRequest) (*ListStacksResponse, error)
 	RestoreStack(context.Context, *RestoreStackRequest) (*RestoreResponse, error)
@@ -435,6 +467,12 @@ func (UnimplementedAgentServer) ListDirectory(context.Context, *ListDirectoryReq
 }
 func (UnimplementedAgentServer) Restore(context.Context, *RestoreRequest) (*RestoreResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Restore not implemented")
+}
+func (UnimplementedAgentServer) StartContainers(context.Context, *StartContainersRequest) (*StartContainersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartContainers not implemented")
+}
+func (UnimplementedAgentServer) PinSnapshot(context.Context, *PinSnapshotRequest) (*PinSnapshotResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PinSnapshot not implemented")
 }
 func (UnimplementedAgentServer) ListStacks(context.Context, *ListStacksRequest) (*ListStacksResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListStacks not implemented")
@@ -642,6 +680,42 @@ func _Agent_Restore_Handler(srv interface{}, ctx context.Context, dec func(inter
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(AgentServer).Restore(ctx, req.(*RestoreRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_StartContainers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartContainersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).StartContainers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_StartContainers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).StartContainers(ctx, req.(*StartContainersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_PinSnapshot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PinSnapshotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).PinSnapshot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_PinSnapshot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).PinSnapshot(ctx, req.(*PinSnapshotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -954,6 +1028,14 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Restore",
 			Handler:    _Agent_Restore_Handler,
+		},
+		{
+			MethodName: "StartContainers",
+			Handler:    _Agent_StartContainers_Handler,
+		},
+		{
+			MethodName: "PinSnapshot",
+			Handler:    _Agent_PinSnapshot_Handler,
 		},
 		{
 			MethodName: "ListStacks",

@@ -26,6 +26,7 @@ type mountOpt struct {
 	Default  bool
 	ReadOnly bool // mounted :ro in the agent: back up only, restore elsewhere
 	Inside   bool // lives inside the compose directory, so the stack directory already holds it
+	Archive  bool // ticked by default when archiving: everything that is not the host's own
 }
 
 type dumpOpt struct {
@@ -110,7 +111,7 @@ func buildStackView(st *agentpb.Stack) stackView {
 		for _, m := range svc.GetMounts() {
 			mo := bySource[m.GetSource()]
 			if mo == nil {
-				mo = &mountOpt{Source: m.GetSource(), Default: defaultInclude(m.GetSource()), ReadOnly: m.GetAgentReadOnly(),
+				mo = &mountOpt{Source: m.GetSource(), Default: defaultInclude(m.GetSource()), Archive: defaultInclude(m.GetSource()), ReadOnly: m.GetAgentReadOnly(),
 					Inside: st.GetWorkingDir() != "" && guard.Within(m.GetSource(), st.GetWorkingDir())}
 				bySource[m.GetSource()] = mo
 			}

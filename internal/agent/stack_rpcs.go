@@ -47,7 +47,7 @@ func (a *Agent) ListStacks(ctx context.Context, _ *agentpb.ListStacksRequest) (*
 	return resp, nil
 }
 
-func (a *Agent) backupStack(ctx context.Context, r engine.Repo, spec *agentpb.StackSpec, keep engine.Retention) (*agentpb.BackupResponse, error) {
+func (a *Agent) backupStack(ctx context.Context, r engine.Repo, spec *agentpb.StackSpec, leaveStopped bool, keep engine.Retention) (*agentpb.BackupResponse, error) {
 	dk, err := a.dockerClient()
 	if err != nil {
 		return nil, err
@@ -59,11 +59,48 @@ func (a *Agent) backupStack(ctx context.Context, r engine.Repo, spec *agentpb.St
 		Exclude:    spec.GetExclude(),
 		Dumps:      spec.GetDumps(),
 		Quiesce:    spec.GetQuiesce(),
+
+		LeaveStopped: leaveStopped,
 	}, keep)
 	if err != nil {
 		return nil, err
 	}
-	return &agentpb.BackupResponse{Results: []*agentpb.PathResult{toPathResult(res)}}, nil
+	return &agentpb.BackupResponse{Results: []*agentpb.PathResult{toPathResult(res)}, StoppedContainers: res.Stopped}, nil
+}
+
+// StartContainers starts what an archive stopped, when the archive failed.
+func (a *Agent) StartContainers(ctx context.Context, req *agentpb.StartContainersRequest) (*agentpb.StartContainersResponse, error) {
+	dk, err := a.dockerClient()
+	if err != nil {
+		return nil, err
+	}
+	unlock, lerr := a.opMu.lock(ctx)
+	if lerr != nil {
+		return nil, lerr
+	}
+	defer unlock()
+	if err := engine.StartContainers(ctx, dk, req.GetIds()); err != nil {
+		return nil, err
+	}
+	return &agentpb.StartContainersResponse{}, nil
+}
+
+// PinSnapshot keeps a snapshot from retention, or releases it.
+func (a *Agent) PinSnapshot(ctx context.Context, req *agentpb.PinSnapshotRequest) (*agentpb.PinSnapshotResponse, error) {
+	r, err := toRepo(req.GetRepository())
+	if err != nil {
+		return nil, err
+	}
+	unlock, lerr := a.opMu.lock(ctx)
+	if lerr != nil {
+		return nil, lerr
+	}
+	defer unlock()
+	id, err := a.engine.PinSnapshot(ctx, r, req.GetSnapshotId(), req.GetPinned())
+	if err != nil {
+		return nil, err
+	}
+	return &agentpb.PinSnapshotResponse{SnapshotId: id}, nil
 }
 
 func (a *Agent) RestoreStack(ctx context.Context, req *agentpb.RestoreStackRequest) (*agentpb.RestoreResponse, error) {
