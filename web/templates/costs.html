@@ -1,0 +1,97 @@
+{{define "cost"}}{{if .Show}}<span class="{{if .Above}}warn{{else}}muted{{end}}">Estimated cost: {{.Text}}{{if .Left}} ({{.Left}}){{end}}</span>{{if .Above}}
+  <label class="check"><input type="checkbox" name="cost_ok" value="{{.Micros}}" required> That is above your warning of {{.Limit}}. Start it anyway</label>{{end}}{{end}}{{end}}
+
+{{define "costs"}}{{template "top" .}}
+  <h2>Costs</h2>
+  <p class="hint">Everything here is an <strong>estimate</strong>, from the prices you entered. Taxes, discounts, credits and contract rates are only in it if you put them in the prices. Downloads are those of this app; other programs using the same account are not seen. The months are in UTC.</p>
+  {{if not .Since.IsZero}}<p class="hint warn">Downloads are counted since {{when .Since}}, so this month's are not complete.</p>{{end}}
+  {{if .Rows}}<p>Storage per month: <strong>{{if .Totals}}{{join .Totals " + "}}{{else}}nothing{{end}}</strong>{{if .Unknown}} <span class="warn">plus {{.Unknown}} account{{if ne .Unknown 1}}s{{end}} whose cost is Unknown</span>{{end}}</p>{{end}}
+
+  {{range .Rows}}{{$a := .}}
+  <div class="card repo">
+    <div class="repo-head"><span class="fold-name">{{.Name}}</span>
+      <span class="tag muted">{{if eq .Prices.Kind "plan"}}fixed plan{{else if eq .Prices.Kind "none"}}self-hosted{{else}}per GB{{end}}</span>
+      <a class="repo-edit" href="/costs/edit?account={{.ID}}">Edit…</a></div>
+    {{if .Newer}}<div class="repo-note warn">This version comes with newer prices, read {{.Newer}}. <a href="/costs/edit?account={{.ID}}&use={{.Prices.Provider}}">Look at them</a>; yours stay until you save.</div>{{end}}
+    {{if .Missing}}<div class="repo-note warn">Not entered: {{join .Missing ", "}}. What depends on it is Unknown.</div>{{end}}
+    {{if .NoCount}}<div class="repo-note warn">Downloads by {{join .NoCount ", "}} are not counted: upgrade the agent.</div>{{end}}
+    <dl class="repo-facts">
+      <div><dt>Stored</dt><dd>{{bytes .Stored}}{{if .PlanUsed}}, <span class="{{if ge .PlanUsed 80}}warn{{end}}">{{.PlanUsed}}% of the plan</span>{{end}}
+        {{if not .Oldest.IsZero}}<div class="muted">measured {{when .Oldest}}</div>{{end}}
+        {{if .Unmeasured}}<div class="warn">without {{join .Unmeasured ", "}}: not measured yet</div>{{end}}</dd></div>
+      <div><dt>Storage per month</dt><dd>{{if eq .Prices.Kind "none"}}<span class="muted">no provider charge</span>{{else}}{{.Month}}{{end}}</dd></div>
+      <div><dt>Downloaded this month</dt><dd>{{bytes .Used.Down}}{{if .Left}} <div class="muted">{{.Left}}</div>{{end}}</dd></div>
+      <div><dt>Downloads and requests</dt><dd>{{if eq .Prices.Kind "none"}}<span class="muted">no provider charge</span>{{else}}{{.Extra}} <span class="muted">so far this month</span>{{end}}</dd></div>
+    </dl>
+    <div class="repo-agents"><span class="muted">Repositories</span> {{range .Repos}}<span class="chip">{{.Name}}
+      <form method="post" action="/costs/assign" class="inline"><input type="hidden" name="repo" value="{{.ID}}"><input type="hidden" name="account" value=""><button class="plain" type="submit">Take off</button></form></span>{{else}}<span class="muted">none</span>{{end}}</div>
+    {{if .Prices.MinDays}}<div class="hint repo-note">Files deleted within {{.Prices.MinDays}} days are still charged for. That is not in the estimate.</div>{{end}}
+    {{if .Prices.Notes}}<div class="hint repo-note" style="white-space:pre-line">{{.Prices.Notes}}</div>{{end}}
+    <div class="hint repo-note">{{if .Prices.Checked}}Prices read {{.Prices.Checked}}; they may have changed since.{{end}} {{if .Prices.URL}}<a href="{{.Prices.URL}}" target="_blank" rel="noopener noreferrer">Price page</a>{{end}}</div>
+    <details class="repo-more"><summary class="muted">Delete…</summary>
+      <form method="post" action="/costs/delete"><p class="hint">Forgets these prices. The repositories and their data stay.</p><input type="hidden" name="account" value="{{.ID}}"><button class="plain" type="submit">Delete the prices</button></form></details>
+  </div>
+  {{end}}
+
+  {{if .Without}}
+  <h2>Repositories without prices</h2>
+  <div class="card"><table><tbody>
+    {{range .Without}}<tr><td>{{.Name}}</td><td class="mono">{{.Config.Location}}</td><td><a href="/costs/edit?repo={{.ID}}">Fill in…</a></td></tr>{{end}}
+  </tbody></table></div>
+  {{else if not .Rows}}<div class="card"><div class="empty">No repositories yet.</div></div>{{end}}
+{{template "bottom" .}}{{end}}
+
+{{define "costedit"}}{{template "top" .}}
+  {{$f := .Form}}{{$self := .Self}}
+  <h2>{{if .ID}}Prices of {{$f.Get "name"}}{{else}}Prices for {{.Repo.Name}}{{end}}</h2>
+  {{if .Same}}
+  <div class="card">
+    <form method="post" action="/costs/assign"><p><strong>{{.Same.Name}}</strong> already has a repository with the same login, so this one is probably billed together with it.</p>
+      <input type="hidden" name="repo" value="{{.Repo.ID}}"><input type="hidden" name="account" value="{{.Same.ID}}"><button type="submit">Use {{.Same.Name}}</button></form>
+  </div>
+  {{else if .Others}}
+  <div class="card">
+    <form method="post" action="/costs/assign"><p>If the provider bills this repository together with others, choose their account. Otherwise enter its prices below.</p>
+      <input type="hidden" name="repo" value="{{.Repo.ID}}"><select name="account">{{range .Others}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select> <button class="plain" type="submit">Use that account</button></form>
+  </div>
+  {{end}}
+  {{if gt (len .Fit) 1}}<p>The address does not say which plan this is. Fill in: {{range $i, $s := .Fit}}{{if $i}} · {{end}}<a href="/costs/edit?{{$self}}&use={{$s.ID}}">{{$s.Name}}</a>{{end}}</p>{{end}}
+  <details><summary class="muted">Fill in from a list of providers</summary>
+    <p>{{range $i, $s := .All}}{{if $i}} · {{end}}<a href="/costs/edit?{{$self}}&use={{$s.ID}}">{{$s.Name}}</a>{{end}}</p></details>
+  <p class="hint">A price left blank is <strong>Unknown</strong>, not free: enter 0 for what is free. A size or number of requests left blank is none.</p>
+  <div class="card">
+    <form class="grid" method="post" action="/costs/edit">
+      <input type="hidden" name="account" value="{{.ID}}"><input type="hidden" name="repo" value="{{.Repo.ID}}"><input type="hidden" name="provider" value="{{$f.Get "provider"}}">
+      <label>Name <input name="name" value="{{$f.Get "name"}}" maxlength="100" required></label>
+      <label>Currency <input name="currency" value="{{$f.Get "currency"}}" maxlength="3" size="4" required></label>
+      <fieldset class="wide"><legend>How it is charged</legend>
+        <label class="check"><input type="radio" name="kind" value="gb" {{if eq ($f.Get "kind") "gb"}}checked{{end}}> Per GB</label>
+        <label class="check"><input type="radio" name="kind" value="plan" {{if eq ($f.Get "kind") "plan"}}checked{{end}}> Fixed plan: a size at a monthly price</label>
+        <label class="check"><input type="radio" name="kind" value="none" {{if eq ($f.Get "kind") "none"}}checked{{end}}> Self-hosted, no provider charge. The other prices are then ignored</label>
+      </fieldset>
+      <fieldset><legend>Storage</legend>
+        <label>Price per month <span class="muted">(of the plan; per GB, a base fee if there is one)</span> <input name="monthly" inputmode="decimal" value="{{$f.Get "monthly"}}"></label>
+        <label>Plan size, GB <input name="plan_gb" inputmode="numeric" value="{{$f.Get "plan_gb"}}"></label>
+        <label>Price per GB per month <input name="storage" inputmode="decimal" value="{{$f.Get "storage"}}"></label>
+        <label>Free storage, GB <input name="free_gb" inputmode="numeric" value="{{$f.Get "free_gb"}}"></label>
+        <label>Smallest size charged for, GB <input name="minimum_gb" inputmode="numeric" value="{{$f.Get "minimum_gb"}}"></label>
+        <label>Shortest time charged for, days <input name="min_days" inputmode="numeric" value="{{$f.Get "min_days"}}"></label>
+        <label>A GB is <select name="gb"><option value="1000">1,000,000,000 bytes</option><option value="1024" {{if eq ($f.Get "gb") "1024"}}selected{{end}}>1,073,741,824 bytes</option></select></label>
+      </fieldset>
+      <fieldset><legend>Downloads and requests</legend>
+        <label>Price per GB downloaded <input name="download" inputmode="decimal" value="{{$f.Get "download"}}"></label>
+        <label>Free downloads per month, GB <input name="free_download_gb" inputmode="numeric" value="{{$f.Get "free_download_gb"}}"></label>
+        <label>Free downloads per month, times what is stored <input name="free_download_times" inputmode="numeric" value="{{$f.Get "free_download_times"}}"></label>
+        <label>Price per million list and upload requests <span class="muted">(S3 only)</span> <input name="writes" inputmode="decimal" value="{{$f.Get "writes"}}"></label>
+        <label>Free of those per month <input name="free_writes" inputmode="numeric" value="{{$f.Get "free_writes"}}"></label>
+        <label>Price per million read requests <span class="muted">(S3 only)</span> <input name="reads" inputmode="decimal" value="{{$f.Get "reads"}}"></label>
+        <label>Free of those per month <input name="free_reads" inputmode="numeric" value="{{$f.Get "free_reads"}}"></label>
+      </fieldset>
+      <label>Warn me when a restore or verify costs more than <input name="warn_above" inputmode="decimal" value="{{$f.Get "warn_above"}}" placeholder="never"></label>
+      <label>Prices read on <input name="checked" value="{{$f.Get "checked"}}" placeholder="2026-12-29"></label>
+      <label class="wide">Price page <input name="url" value="{{$f.Get "url"}}" placeholder="https://"></label>
+      <label class="wide">Notes <textarea name="notes" rows="3">{{$f.Get "notes"}}</textarea></label>
+      <div class="actions"><button type="submit">Save</button> <a href="/costs">Cancel</a></div>
+    </form>
+  </div>
+{{template "bottom" .}}{{end}}

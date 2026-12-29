@@ -62,6 +62,7 @@ func registerRecorded[T any](kind string, open func(context.Context, *T, bool) (
 		if err != nil {
 			return nil, err
 		}
+		st = counted(ctx, st)
 		if rec, ok := ctx.Value(recorderKey{}).(*packRecorder); ok {
 			return &recordingStorage{Storage: st, rec: rec}, nil
 		}

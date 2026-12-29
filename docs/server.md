@@ -832,6 +832,54 @@ downloading its folder listings. **Read all data** there downloads those packs.
 Both are recorded in the job's run history as kind `check`, and can't overlap a
 backup or restore of the same job.
 
+### Costs
+
+The **Costs** page estimates what your storage costs. Enter what each **storage
+account** is charged: one Storage Box, one S3 account, one disk. Repositories
+billed together belong on one account, because they share its free allowance.
+
+- **Existing repositories** have no prices until you press **Fill in**. A new
+  one joins the account with the same login, or gets a new account when its
+  provider is known.
+- **Prices ship with each release** for the providers below, with the date they
+  were read. This app never looks prices up itself. When a release has newer
+  ones the page says so; yours stay until you save.
+- **A blank price is Unknown, not free.** What depends on it shows Unknown, and
+  the page names what is missing.
+- **Restores, Verify and Read all data** show an estimate first. Over the amount
+  under **Warn me**, you have to tick a box to start. Nothing is blocked, and a
+  scheduled verify runs without asking. Importing a dump shows no estimate.
+
+What the estimates cannot know:
+
+- Prices may have changed since they were read. Taxes, discounts, credits and
+  contract rates are only in them if you enter them that way.
+- What is stored is as of the last measurement (**Refresh** on the repository's
+  card). Deleted files a provider still keeps may not be in it.
+- Only this app's downloads are counted, by the agents and the server, as they
+  read from the storage. Agents hand their counts over at each check, so a
+  restart can lose the last few. Older agents count nothing, and the page names
+  them. Removing a repository removes its counts.
+- Requests are estimated from sizes, and matter on S3 only.
+- A restore is estimated from the original size of the files. The download is
+  usually smaller.
+- The AWS prices are for US East and the Standard class. Other classes may
+  charge to read data back.
+- Wasabi charges for files deleted within 90 days, and may limit an account that
+  downloads a lot. The estimate has neither.
+- Self-hosted storage counts as free, without hardware, electricity or internet.
+  A rented server is not self-hosted here: it can charge for traffic.
+
+Price pages: [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing),
+[Cloudflare R2](https://developers.cloudflare.com/r2/pricing/),
+[IDrive e2](https://www.idrive.com/s3-storage-e2/pricing),
+[Hetzner Object Storage](https://www.hetzner.com/storage/object-storage/),
+[Hetzner Storage Box](https://www.hetzner.com/storage/storage-box/),
+[Wasabi](https://wasabi.com/pricing), [AWS S3](https://aws.amazon.com/s3/pricing/),
+[rsync.net](https://www.rsync.net/pricing.html),
+[Strato HiDrive](https://www.strato.de/cloud-speicher/),
+[Infomaniak Swiss Backup](https://www.infomaniak.com/en/swiss-backup/prices).
+
 ### Archive
 
 Archive a stack when you are about to remove it and want its data kept. On the

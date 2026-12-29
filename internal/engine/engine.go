@@ -151,6 +151,9 @@ type Engine struct {
 	sizes   map[string][2]int
 	// notesMu guards the files of pack checksums (record.go).
 	notesMu sync.Mutex
+	// traffic is what was downloaded, by repository and month (traffic.go).
+	trafficMu sync.Mutex
+	traffic   map[[2]string]*Traffic
 
 	// The uploads and checks in progress, by the name in their context, for
 	// Progress.
@@ -283,6 +286,7 @@ func (e *Engine) Init(ctx context.Context, r Repo) (res InitResult, err error) {
 		}
 		res.KnownHosts = s.KnownHosts
 	}
+	ctx = e.countTraffic(ctx, r)
 	st, err := storage(ctx, r.Config, true)
 	if err != nil {
 		return res, err
@@ -742,6 +746,7 @@ func (e *Engine) openOnce(ctx context.Context, r Repo) (repo.Repository, error) 
 	if err := r.Config.Validate(); err != nil {
 		return nil, err
 	}
+	ctx = e.countTraffic(ctx, r)
 	cfgFile, dir, err := e.connect(ctx, r)
 	if err != nil {
 		return nil, err
@@ -798,6 +803,14 @@ func storage(ctx context.Context, c repocfg.Config, create bool) (blob.Storage, 
 // storageListing is storage with the number of folders listed at once over
 // SFTP; 0 keeps Kopia's default of one.
 func storageListing(ctx context.Context, c repocfg.Config, create bool, listParallelism int) (blob.Storage, error) {
+	st, err := newStorage(ctx, c, create, listParallelism)
+	if err != nil {
+		return nil, err
+	}
+	return counted(ctx, st), nil
+}
+
+func newStorage(ctx context.Context, c repocfg.Config, create bool, listParallelism int) (blob.Storage, error) {
 	switch c.Kind {
 	case repocfg.KindSFTP:
 		s := c.SFTP

@@ -1,0 +1,374 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/voidgrid/voidgrid-backup/internal/catalog"
+	"github.com/voidgrid/voidgrid-backup/internal/costs"
+)
+
+// costRow is one account on the Costs page.
+type costRow struct {
+	catalog.StorageAccount
+	accountUse
+	Repos    []catalog.Repository
+	Month    string // storage for a month
+	Extra    string // downloads and requests so far this month
+	Missing  []string
+	Left     string // of the free downloads
+	PlanUsed int    // percent of a fixed plan, 0 when its size is not known
+	Newer    string // the date of newer shipped prices
+	NoCount  []string
+}
+
+type costsPage struct {
+	base
+	Rows     []costRow
+	Totals   []string
+	Unknown  int // accounts not in the totals
+	Without  []catalog.Repository
+	Accounts []catalog.StorageAccount
+	Since    time.Time // counting began this month: it is not complete
+	Month    string
+}
+
+func (u *ui) costs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := costsPage{base: u.newBase("Costs", "costs", r), Month: thisMonth()}
+	fail := func(err error) { http.Error(w, err.Error(), http.StatusInternalServerError) }
+	var err error
+	if p.Accounts, err = u.c.Catalog.ListStorageAccounts(ctx); err != nil {
+		fail(err)
+		return
+	}
+	repos, err := u.c.Catalog.ListRepositories(ctx)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if v, _ := u.c.Catalog.GetSetting(ctx, trafficSinceKey); v != "" {
+		if t, err := time.Parse(time.RFC3339, v); err == nil && t.UTC().Format("2006-01") == p.Month {
+			p.Since = t
+		}
+	}
+	totals := map[string]costs.Amount{}
+	on := map[string]bool{}
+	for _, a := range p.Accounts {
+		row, month, err := u.costRow(ctx, a, repos)
+		if err != nil {
+			fail(err)
+			return
+		}
+		for _, rp := range row.Repos {
+			on[rp.ID] = true
+		}
+		p.Rows = append(p.Rows, row)
+		if !month.Known() {
+			p.Unknown++
+			continue
+		}
+		t := totals[a.Prices.Currency]
+		t.Micros += month.Micros
+		totals[a.Prices.Currency] = t
+	}
+	for cur, t := range totals {
+		if t.Micros > 0 {
+			p.Totals = append(p.Totals, t.Text(cur))
+		}
+	}
+	slices.Sort(p.Totals)
+	for _, rp := range repos {
+		if !on[rp.ID] {
+			p.Without = append(p.Without, rp)
+		}
+	}
+	u.render(w, http.StatusOK, "costs", p)
+}
+
+func (u *ui) costRow(ctx context.Context, a catalog.StorageAccount, repos []catalog.Repository) (costRow, costs.Amount, error) {
+	row := costRow{StorageAccount: a}
+	var err error
+	if row.accountUse, err = u.c.accountUse(ctx, a); err != nil {
+		return row, costs.Amount{}, err
+	}
+	for _, rp := range repos {
+		if !slices.Contains(a.Repositories, rp.ID) {
+			continue
+		}
+		row.Repos = append(row.Repos, rp)
+		ids, err := u.c.Catalog.RepositoryAgents(ctx, rp.ID)
+		if err != nil {
+			return row, costs.Amount{}, err
+		}
+		for _, id := range ids {
+			if _, old := u.c.noTraffic.Load(id); !old {
+				continue
+			}
+			if ag, err := u.c.Catalog.Agent(ctx, id); err == nil && !slices.Contains(row.NoCount, ag.Name) {
+				row.NoCount = append(row.NoCount, ag.Name)
+			}
+		}
+	}
+	month, extra := a.Prices.Month(row.Stored), a.Prices.Used(row.Stored, row.Used)
+	row.Month, row.Extra = month.Text(a.Prices.Currency), extra.Text(a.Prices.Currency)
+	row.Missing = append(month.Missing, extra.Missing...)
+	if month.Known() && a.Prices.Kind == costs.PerGB && len(row.Unmeasured) > 0 && row.Stored == 0 {
+		row.Month = "Unknown until measured"
+		month.Missing = []string{"what is stored"} // keeps it out of the totals
+	}
+	switch free := a.Prices.Allowance(row.Stored); {
+	case a.Prices.FreeDownloads():
+		row.Left = "downloads are free"
+	case free > 0:
+		row.Left = HumanBytes(max(free-row.Used.Down, 0)) + " of " + HumanBytes(free) + " free left"
+	}
+	if size := a.Prices.PlanBytes(); a.Prices.Kind == costs.Plan && size > 0 {
+		row.PlanUsed = max(int(float64(row.Stored)/float64(size)*100), 1)
+	}
+	row.Newer = newerPrices(a.Prices)
+	return row, month, nil
+}
+
+// newerPrices is the date of the shipped prices when it is after the saved ones.
+func newerPrices(p costs.Prices) string {
+	if s, ok := costs.ShippedByID(p.Provider); ok && s.Prices.Checked > p.Checked {
+		return s.Prices.Checked
+	}
+	return ""
+}
+
+type costEditPage struct {
+	base
+	ID     string // "" for a new account
+	Repo   catalog.Repository
+	Same   *catalog.StorageAccount // the account of a repository with the same login
+	Others []catalog.StorageAccount
+	Fit    []costs.Shipped // entries for the repository's address
+	All    []costs.Shipped
+	Self   string // query of this page without the chosen entry
+	Form   url.Values
+}
+
+func (u *ui) editCosts(w http.ResponseWriter, r *http.Request) {
+	ctx, q := r.Context(), r.URL.Query()
+	p := costEditPage{base: u.newBase("Prices", "costs", r), All: costs.AllShipped()}
+	var a catalog.StorageAccount
+	var err error
+	if p.ID = q.Get("account"); p.ID != "" {
+		a, err = u.c.Catalog.StorageAccount(ctx, p.ID)
+		p.Self = "account=" + url.QueryEscape(p.ID)
+	} else {
+		if p.Repo, err = u.c.Catalog.Repository(ctx, q.Get("repo")); err == nil {
+			a.Prices, a.Name, p.Fit = suggestPrices(p.Repo.Config)
+			err = u.otherAccounts(ctx, &p)
+		}
+		p.Self = "repo=" + url.QueryEscape(p.Repo.ID)
+	}
+	if errors.Is(err, catalog.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if s, ok := costs.ShippedByID(q.Get("use")); ok {
+		warn := a.Prices.WarnAbove
+		a.Prices = s.Prices
+		a.Prices.WarnAbove = warn
+		if p.ID == "" {
+			a.Name = s.Name
+		}
+		p.Notice = "Filled in from " + s.Name + ", read " + s.Prices.Checked + ". Nothing is saved until you press Save."
+	}
+	p.Form = pricesForm(a.Name, a.Prices)
+	u.render(w, http.StatusOK, "costedit", p)
+}
+
+func (u *ui) otherAccounts(ctx context.Context, p *costEditPage) error {
+	var err error
+	if p.Others, err = u.c.Catalog.ListStorageAccounts(ctx); err != nil {
+		return err
+	}
+	same, ok, err := u.c.sameLogin(ctx, p.Repo)
+	if ok {
+		p.Same = &same
+	}
+	return err
+}
+
+func (u *ui) saveCosts(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	f := r.PostForm
+	p := costEditPage{base: u.newBase("Prices", "costs", r), ID: f.Get("account"), Form: f, All: costs.AllShipped()}
+	a := catalog.StorageAccount{ID: p.ID, Name: f.Get("name")}
+	var err error
+	if p.ID != "" {
+		_, err = u.c.Catalog.StorageAccount(ctx, p.ID)
+		p.Self = "account=" + url.QueryEscape(p.ID)
+	} else {
+		p.Repo, err = u.c.Catalog.Repository(ctx, f.Get("repo"))
+		p.Self = "repo=" + url.QueryEscape(p.Repo.ID)
+	}
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if a.Prices, err = pricesFromForm(f); err == nil {
+		a, err = u.c.saveAccount(ctx, a, false)
+	}
+	if err == nil && p.ID == "" {
+		err = u.c.Catalog.SetRepositoryAccount(ctx, p.Repo.ID, a.ID)
+	}
+	if err != nil {
+		if p.ID == "" {
+			_ = u.otherAccounts(ctx, &p) // only offers them
+			_, _, p.Fit = suggestPrices(p.Repo.Config)
+		}
+		p.Error = "Not saved: " + err.Error()
+		u.render(w, http.StatusBadRequest, "costedit", p)
+		return
+	}
+	redirectNotice(w, r, "/costs", "Saved the prices of "+a.Name+".")
+}
+
+// assignCosts puts a repository on an existing account, or on none.
+func (u *ui) assignCosts(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	rp, err := u.c.Catalog.Repository(ctx, r.FormValue("repo"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	id, to := r.FormValue("account"), "no account"
+	if id != "" {
+		a, err := u.c.Catalog.StorageAccount(ctx, id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		to = a.Name
+	}
+	if err := u.c.Catalog.SetRepositoryAccount(ctx, rp.ID, id); err != nil {
+		redirectNotice(w, r, "/costs", "Not changed: "+err.Error())
+		return
+	}
+	redirectNotice(w, r, "/costs", rp.Name+" is now on "+to+".")
+}
+
+func (u *ui) deleteCosts(w http.ResponseWriter, r *http.Request) {
+	a, err := u.c.Catalog.StorageAccount(r.Context(), r.FormValue("account"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := u.c.Catalog.DeleteStorageAccount(r.Context(), a.ID); err != nil {
+		redirectNotice(w, r, "/costs", "Not deleted: "+err.Error())
+		return
+	}
+	redirectNotice(w, r, "/costs", "Deleted the prices of "+a.Name+". Its repositories were not touched.")
+}
+
+func pricesForm(name string, p costs.Prices) url.Values {
+	f := url.Values{}
+	f.Set("name", name)
+	f.Set("kind", p.Kind)
+	f.Set("currency", p.Currency)
+	f.Set("gb", "1000")
+	if p.GB == costs.BinaryGB {
+		f.Set("gb", "1024")
+	}
+	for k, v := range map[string]*int64{"monthly": p.Monthly, "storage": p.Storage, "download": p.Download,
+		"writes": p.Writes, "reads": p.Reads, "warn_above": p.WarnAbove} {
+		f.Set(k, costs.MoneyText(v))
+	}
+	for k, v := range map[string]int64{"plan_gb": p.PlanGB, "free_gb": p.FreeGB, "minimum_gb": p.MinimumGB, "min_days": p.MinDays,
+		"free_download_gb": p.FreeDownloadGB, "free_download_times": p.FreeDownloadTimes, "free_writes": p.FreeWrites, "free_reads": p.FreeReads} {
+		if v != 0 {
+			f.Set(k, strconv.FormatInt(v, 10))
+		}
+	}
+	f.Set("provider", p.Provider)
+	f.Set("url", p.URL)
+	f.Set("checked", p.Checked)
+	f.Set("notes", p.Notes)
+	return f
+}
+
+func pricesFromForm(f url.Values) (costs.Prices, error) {
+	p := costs.Prices{Kind: f.Get("kind"), Currency: strings.ToUpper(strings.TrimSpace(f.Get("currency"))), GB: costs.DecimalGB,
+		URL: strings.TrimSpace(f.Get("url")), Checked: strings.TrimSpace(f.Get("checked")), Notes: strings.TrimSpace(f.Get("notes"))}
+	if f.Get("gb") == "1024" {
+		p.GB = costs.BinaryGB
+	}
+	if s, ok := costs.ShippedByID(f.Get("provider")); ok {
+		p.Provider = s.ID
+	}
+	for _, v := range []struct {
+		field, what string
+		to          **int64
+	}{{"monthly", "price per month", &p.Monthly}, {"storage", "storage price", &p.Storage}, {"download", "download price", &p.Download},
+		{"writes", "price of list and upload requests", &p.Writes}, {"reads", "price of read requests", &p.Reads}, {"warn_above", "amount to warn at", &p.WarnAbove}} {
+		n, err := costs.ParseMoney(f.Get(v.field))
+		if err != nil {
+			return p, fmt.Errorf("the %s: %w", v.what, err)
+		}
+		*v.to = n
+	}
+	for _, v := range []struct {
+		field, what string
+		to          *int64
+	}{{"plan_gb", "plan size", &p.PlanGB}, {"free_gb", "free storage", &p.FreeGB}, {"minimum_gb", "minimum size", &p.MinimumGB},
+		{"min_days", "minimum time", &p.MinDays}, {"free_download_gb", "free downloads", &p.FreeDownloadGB},
+		{"free_download_times", "free downloads as a multiple", &p.FreeDownloadTimes},
+		{"free_writes", "free list and upload requests", &p.FreeWrites}, {"free_reads", "free read requests", &p.FreeReads}} {
+		s := strings.TrimSpace(f.Get(v.field))
+		if s == "" {
+			continue
+		}
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			return p, fmt.Errorf("the %s must be a whole number", v.what)
+		}
+		*v.to = n
+	}
+	return p, p.Validate()
+}
+
+// repoCost is what a repository's card shows about costs.
+type repoCost struct {
+	Account         *catalog.StorageAccount
+	Month           string // its share of the account's month
+	Verify, ReadAll costEstimate
+}
+
+func (u *ui) repoCost(ctx context.Context, repo catalog.Repository, stats *RepoStats) repoCost {
+	p := u.c.pageCost(ctx, repo.ID)
+	if !p.hasPrices {
+		return repoCost{}
+	}
+	out := repoCost{Account: &p.Account, Verify: u.c.verifyCost(ctx, repo, p, false), ReadAll: u.c.verifyCost(ctx, repo, p, true)}
+	switch month := p.Account.Prices.Month(p.use.Stored); {
+	case p.Account.Prices.Kind == costs.None:
+		out.Month = "no provider charge"
+	case !month.Known():
+		out.Month = "Unknown"
+	case stats == nil:
+		out.Month = "not measured yet"
+	case p.use.Stored > 0:
+		month.Micros = int64(float64(month.Micros) * float64(stats.StoredBytes) / float64(p.use.Stored))
+		out.Month = "about " + month.Text(p.Account.Prices.Currency) + " a month"
+	}
+	return out
+}

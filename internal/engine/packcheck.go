@@ -52,6 +52,7 @@ func (e *Engine) openFresh(ctx context.Context, r Repo) (repo.DirectRepository, 
 	if err := r.Config.Validate(); err != nil {
 		return nil, nil, err
 	}
+	ctx = e.countTraffic(ctx, r)
 	cacheRoot := e.cache.Dir
 	if cacheRoot == "" {
 		cacheRoot = e.dir

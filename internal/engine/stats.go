@@ -25,6 +25,7 @@ func (e *Engine) RepoStats(ctx context.Context, r Repo) (RepoStats, error) {
 	if err := r.Config.Validate(); err != nil {
 		return out, err
 	}
+	ctx = e.countTraffic(ctx, r)
 	st, err := storage(ctx, r.Config, false)
 	if err != nil {
 		return out, err

@@ -45,6 +45,7 @@ const (
 	Agent_RepoStats_FullMethodName        = "/voidgridbackup.agent.v1.Agent/RepoStats"
 	Agent_TakePackRecords_FullMethodName  = "/voidgridbackup.agent.v1.Agent/TakePackRecords"
 	Agent_AckPackRecords_FullMethodName   = "/voidgridbackup.agent.v1.Agent/AckPackRecords"
+	Agent_Traffic_FullMethodName          = "/voidgridbackup.agent.v1.Agent/Traffic"
 	Agent_ListPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/ListPacks"
 	Agent_HashPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/HashPacks"
 	Agent_ReadPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/ReadPacks"
@@ -119,6 +120,8 @@ type AgentClient interface {
 	// until it is acknowledged, so none are lost with a connection.
 	TakePackRecords(ctx context.Context, in *TakePackRecordsRequest, opts ...grpc.CallOption) (*TakePackRecordsResponse, error)
 	AckPackRecords(ctx context.Context, in *AckPackRecordsRequest, opts ...grpc.CallOption) (*AckPackRecordsResponse, error)
+	// What was downloaded from each repository since the agent started.
+	Traffic(ctx context.Context, in *TrafficRequest, opts ...grpc.CallOption) (*TrafficResponse, error)
 	// Verifying packs, for an agent with "verify-checksums" in
 	// PingResponse.features. The server compares what these return with its
 	// records. Nothing in storage is changed.
@@ -401,6 +404,16 @@ func (c *agentClient) AckPackRecords(ctx context.Context, in *AckPackRecordsRequ
 	return out, nil
 }
 
+func (c *agentClient) Traffic(ctx context.Context, in *TrafficRequest, opts ...grpc.CallOption) (*TrafficResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TrafficResponse)
+	err := c.cc.Invoke(ctx, Agent_Traffic_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) ListPacks(ctx context.Context, in *ListPacksRequest, opts ...grpc.CallOption) (*ListPacksResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListPacksResponse)
@@ -518,6 +531,8 @@ type AgentServer interface {
 	// until it is acknowledged, so none are lost with a connection.
 	TakePackRecords(context.Context, *TakePackRecordsRequest) (*TakePackRecordsResponse, error)
 	AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error)
+	// What was downloaded from each repository since the agent started.
+	Traffic(context.Context, *TrafficRequest) (*TrafficResponse, error)
 	// Verifying packs, for an agent with "verify-checksums" in
 	// PingResponse.features. The server compares what these return with its
 	// records. Nothing in storage is changed.
@@ -617,6 +632,9 @@ func (UnimplementedAgentServer) TakePackRecords(context.Context, *TakePackRecord
 }
 func (UnimplementedAgentServer) AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AckPackRecords not implemented")
+}
+func (UnimplementedAgentServer) Traffic(context.Context, *TrafficRequest) (*TrafficResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Traffic not implemented")
 }
 func (UnimplementedAgentServer) ListPacks(context.Context, *ListPacksRequest) (*ListPacksResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListPacks not implemented")
@@ -1122,6 +1140,24 @@ func _Agent_AckPackRecords_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_Traffic_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TrafficRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).Traffic(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_Traffic_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).Traffic(ctx, req.(*TrafficRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_ListPacks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListPacksRequest)
 	if err := dec(in); err != nil {
@@ -1322,6 +1358,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AckPackRecords",
 			Handler:    _Agent_AckPackRecords_Handler,
+		},
+		{
+			MethodName: "Traffic",
+			Handler:    _Agent_Traffic_Handler,
 		},
 		{
 			MethodName: "ListPacks",

@@ -110,6 +110,10 @@ func (u *ui) restoreVM(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if why := costRefused(r, u.c.restoreCost(r.Context(), j, sid)); why != "" {
+		redirectNotice(w, r, back, why)
+		return
+	}
 	if u.c.IsRunning(id) {
 		redirectNotice(w, r, back, ErrRunning.Error())
 		return

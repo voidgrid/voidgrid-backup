@@ -40,6 +40,7 @@ func (e *Engine) HashPacks(ctx context.Context, r Repo, ids []string) (sums []Pa
 			return nil, "", fmt.Errorf("%q is not a pack", id)
 		}
 	}
+	ctx = e.countTraffic(ctx, r)
 	switch r.Config.Kind {
 	case repocfg.KindSFTP:
 		return hashOverSSH(ctx, *r.Config.SFTP, ids)

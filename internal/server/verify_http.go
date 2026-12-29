@@ -27,6 +27,15 @@ func (u *ui) startVerify(w http.ResponseWriter, r *http.Request, repoID, back st
 		redirectNotice(w, r, back, rp.Name+" is already being verified, or is being wiped.")
 		return
 	}
+	if p, err := u.c.pricing(r.Context(), rp); err == nil {
+		if why := costRefused(r, u.c.verifyCost(r.Context(), rp, p, readAll)); why != "" {
+			if back != "/repositories" {
+				why += " It is on the Repositories page."
+			}
+			redirectNotice(w, r, back, why)
+			return
+		}
+	}
 	ctx := context.WithoutCancel(r.Context()) // the verify outlives the request
 	go func() {
 		if _, err := u.c.VerifyRepository(ctx, repoID, readAll); err != nil && !errors.Is(err, ErrRunning) {
@@ -112,13 +121,20 @@ func (u *ui) checkJob(w http.ResponseWriter, r *http.Request) {
 
 func (u *ui) checkSnapshot(w http.ResponseWriter, r *http.Request) {
 	id, sid, all := r.PathValue("id"), r.PathValue("sid"), r.FormValue("all") == "1"
-	if _, err := u.c.Catalog.Job(r.Context(), id); err != nil {
+	j, err := u.c.Catalog.Job(r.Context(), id)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	if u.c.IsRunning(id) {
 		redirectNotice(w, r, "/jobs/"+id, ErrRunning.Error())
 		return
+	}
+	if size, _, ok := u.c.snapshotSize(r.Context(), id, sid); all && ok {
+		if why := costRefused(r, u.c.pageCost(r.Context(), j.RepositoryID).Read(size)); why != "" {
+			redirectNotice(w, r, "/jobs/"+id, why)
+			return
+		}
 	}
 	ctx := context.WithoutCancel(r.Context()) // the check outlives the request
 	go func() {

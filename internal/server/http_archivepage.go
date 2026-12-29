@@ -20,7 +20,8 @@ type archivedRow struct {
 	Job      jobRow
 	Size     int64 // of the pinned snapshot, 0 when the list does not have it
 	Verified time.Time
-	OnHost   string // "still present", "no containers" or "unknown"
+	Cost     costEstimate // of Read all data
+	OnHost   string       // "still present", "no containers" or "unknown"
 }
 
 type archivePage struct {
@@ -131,6 +132,7 @@ func (u *ui) archivedRow(ctx context.Context, j catalog.Job, agents []catalog.Ag
 		for _, s := range snaps {
 			if s.ID == j.ArchiveSnapshot {
 				row.Size = s.Bytes
+				row.Cost = u.c.pageCost(ctx, j.RepositoryID).Read(s.Bytes)
 			}
 		}
 	}

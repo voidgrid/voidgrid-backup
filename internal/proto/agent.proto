@@ -78,6 +78,8 @@ service Agent {
   // until it is acknowledged, so none are lost with a connection.
   rpc TakePackRecords(TakePackRecordsRequest) returns (TakePackRecordsResponse);
   rpc AckPackRecords(AckPackRecordsRequest) returns (AckPackRecordsResponse);
+  // What was downloaded from each repository since the agent started.
+  rpc Traffic(TrafficRequest) returns (TrafficResponse);
 
   // Verifying packs, for an agent with "verify-checksums" in
   // PingResponse.features. The server compares what these return with its
@@ -583,6 +585,24 @@ message ProgressResponse {
   // The source's size as Kopia estimates it; 0 until the estimate is done.
   int64 estimated_bytes = 9;
   string dir = 10;
+}
+
+message TrafficRequest {}
+
+message TrafficResponse {
+  // Different after every start of the agent, when counting begins again.
+  string epoch = 1;
+  repeated TrafficMonth months = 2;
+}
+
+message TrafficMonth {
+  string repository_id = 1;
+  // The calendar month in UTC, such as 2026-12.
+  string month = 2;
+  int64 down = 3;
+  // Requests, on S3 only. Writes are uploads and listings.
+  int64 writes = 4;
+  int64 reads = 5;
 }
 
 message TakePackRecordsRequest {

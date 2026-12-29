@@ -95,6 +95,11 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /repositories/{id}/verify", u.verifyRepository)
 	mux.HandleFunc("POST /repositories/{id}/verify/cancel", u.cancelVerify)
 	mux.HandleFunc("POST /repositories/{id}/verify/percent", u.setVerifyPercent)
+	mux.HandleFunc("GET /costs", u.costs)
+	mux.HandleFunc("GET /costs/edit", u.editCosts)
+	mux.HandleFunc("POST /costs/edit", u.saveCosts)
+	mux.HandleFunc("POST /costs/assign", u.assignCosts)
+	mux.HandleFunc("POST /costs/delete", u.deleteCosts)
 	mux.HandleFunc("POST /repositories/{id}/verify/schedule", u.setVerifySchedule)
 	mux.HandleFunc("POST /repositories/{id}/verify/{run}/ack", u.ackVerify)
 	mux.HandleFunc("POST /repositories/{id}/takeover", u.takeOverMaintenance)
@@ -410,6 +415,7 @@ type repoRow struct {
 	ServerWarn  bool            // ServerNote is a warning: the server cannot
 	Checksums   int             // packs whose checksums are recorded
 	Verify      repoVerify
+	Cost        repoCost
 }
 
 // assignedAgent is an agent that may use a repository.
@@ -487,6 +493,7 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 		row.WipeError = u.c.WipeError(ctx, rp.ID)
 		row.Checksums, _ = u.c.Catalog.CountPackRecords(ctx, rp.ID)
 		row.Verify = u.repoVerify(ctx, rp.ID, row.Stats)
+		row.Cost = u.repoCost(ctx, rp, row.Stats)
 		p.Measuring = p.Measuring || row.Verify.Running
 		row.ServerNote, row.ServerWarn = u.c.ServerReachNote(ctx, rp)
 		row.MaintBy = u.c.MaintainedBy(ctx, rp.ID)
@@ -580,6 +587,7 @@ func (u *ui) addRepository(w http.ResponseWriter, r *http.Request) {
 		u.renderRepositories(w, r, http.StatusBadRequest, p)
 		return
 	}
+	u.c.accountForNew(r.Context(), created)
 	note := ""
 	if f.Get("agent") == ServerHost {
 		note = " The server created it and maintains it. No agent is assigned yet: assign one under Manage, Assign an agent, before adding a job."
@@ -810,6 +818,7 @@ type jobPage struct {
 	// SnapVia is "the server" when it made the last snapshot list because the
 	// job's agent could not reach the repository.
 	SnapVia string
+	Pricing pricing // estimates for the Read all data buttons
 	// AgentDown and ServerOK decide whether a snapshot delete offers to run on
 	// the server: only when the job's agent is unreachable and the server can
 	// open the repository.
@@ -830,7 +839,7 @@ func (u *ui) job(w http.ResponseWriter, r *http.Request) {
 	}
 	agents, _ := u.c.Catalog.ListAgents(ctx)
 	repos, _ := u.c.Catalog.ListRepositories(ctx)
-	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), RepoVerifying: u.c.IsRunning(repoVerifyKey(j.RepositoryID))}
+	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), RepoVerifying: u.c.IsRunning(repoVerifyKey(j.RepositoryID)), Pricing: u.c.pageCost(ctx, j.RepositoryID)}
 	if p.Runs, err = u.c.Catalog.ListRuns(ctx, j.ID, 25); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1054,6 +1063,7 @@ type browsePage struct {
 	// RestoreNote warns that files restored on the chosen host will not get
 	// their original owners (it does not run as root); "" when they will.
 	RestoreNote string
+	Cost        costEstimate // of restoring the whole backup
 }
 
 func (u *ui) browse(w http.ResponseWriter, r *http.Request) {
@@ -1088,6 +1098,7 @@ func (u *ui) browse(w http.ResponseWriter, r *http.Request) {
 		host = j.AgentID
 	}
 	p.RestoreNote = u.c.restoreHostNote(ctx, host)
+	p.Cost = u.c.restoreCost(ctx, j, sid)
 	if p.Entries, err = u.c.Browse(ctx, j.ID, p.On, sid, rel); err != nil {
 		p.Error = err.Error()
 	}
@@ -1113,7 +1124,8 @@ func onQuery(on string) string {
 
 func (u *ui) restore(w http.ResponseWriter, r *http.Request) {
 	id, sid := r.PathValue("id"), r.PathValue("sid")
-	if _, err := u.c.Catalog.Job(r.Context(), id); err != nil {
+	j, err := u.c.Catalog.Job(r.Context(), id)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -1123,6 +1135,10 @@ func (u *ui) restore(w http.ResponseWriter, r *http.Request) {
 	back := "/jobs/" + id + "/snapshots/" + sid + "?path=" + url.QueryEscape(rel) + onQuery(on)
 	if _, err := guard.RestoreTarget(target); err != nil {
 		redirectNotice(w, r, back, err.Error())
+		return
+	}
+	if why := costRefused(r, u.c.restoreCost(r.Context(), j, sid)); why != "" {
+		redirectNotice(w, r, back, why)
 		return
 	}
 	if u.c.IsRunning(id) {

@@ -53,6 +53,7 @@ type PackSum struct {
 // returns stored packs nothing needs. problems are folder listings that could
 // not be read, so that packs may be missing from the answer.
 func (e *Engine) ListPacks(ctx context.Context, r Repo, snapshotID string) (packs []PackInfo, problems []string, err error) {
+	ctx = e.countTraffic(ctx, r)
 	rep, closeRep, err := e.openFresh(ctx, r)
 	if err != nil {
 		return nil, nil, err
@@ -195,10 +196,13 @@ func listS3Packs(ctx context.Context, s repocfg.S3, out map[blob.ID]PackInfo) er
 		return err
 	}
 	for _, prefix := range content.PackBlobIDPrefixes {
+		n := 0
+		defer func() { trafficFrom(ctx).add(0, listRequests(n), 0) }()
 		for o := range cli.ListObjects(ctx, s.Bucket, minio.ListObjectsOptions{Prefix: s.Prefix + string(prefix), Recursive: true}) {
 			if o.Err != nil {
 				return o.Err
 			}
+			n++
 			// A prefix also matches whatever else starts with it.
 			if id := blob.ID(strings.TrimPrefix(o.Key, s.Prefix)); kopiaBlob(id) {
 				out[id] = PackInfo{Size: o.Size, ETag: strings.ToLower(strings.Trim(o.ETag, `"`))}

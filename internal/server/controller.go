@@ -77,6 +77,8 @@ type Controller struct {
 	// packLocks holds a *sync.Mutex per agent and repository; see
 	// collectPackRecords.
 	packLocks sync.Map
+	// noTraffic has the IDs of agents too old to count downloads.
+	noTraffic sync.Map
 }
 
 // Auth is the server's own login, always present (see package webauth:
@@ -187,6 +189,7 @@ func (c *Controller) Check(ctx context.Context, a catalog.Agent) error {
 				err = fmt.Errorf("agent reports ID %q, expected %q", resp.GetAgentId(), a.ID)
 			} else {
 				c.renewAgentCert(ctx, a, conn, &p)
+				c.collectTraffic(callCtx, a, agentpb.NewAgentClient(conn), resp.GetFeatures())
 				// The agent has its certificate now; its approved
 				// registration row has done its job.
 				if derr := c.Catalog.DeleteApprovedRegistrations(ctx, a.ID); derr != nil {
@@ -275,6 +278,7 @@ func (c *Controller) Poll(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
+		c.collectOwnTraffic(ctx)
 		agents, err := c.Catalog.ListAgents(ctx)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("list agents", "err", err)

@@ -50,6 +50,7 @@
       <label class="wide">Target directory (blank = original locations) <input name="target_root" class="mono"></label>
       <label class="check wide"><input type="checkbox" name="stop" checked> Stop the stack's containers during an in-place restore, then start them again</label>
       <label>For an in-place restore, type <span class="mono">{{.Job.Stack.Project}}</span> to confirm <input name="confirm" autocomplete="off"></label>
+      {{if .Cost.Show}}<div class="wide">{{template "cost" .Cost}}</div>{{end}}
       <div class="actions"><button class="danger" type="submit">Restore stack</button></div>
     </form>
   </div>
@@ -79,6 +80,7 @@
       <label class="wide">Target directory (blank = original disk paths) <input name="target_dir" class="mono"></label>
       <label class="check wide"><input type="checkbox" name="define" checked> If the VM no longer exists, define it again from the saved domain.xml</label>
       <label>For an in-place restore, type <span class="mono">{{.Job.VM.Name}}</span> to confirm <input name="confirm" autocomplete="off"></label>
+      {{if .Cost.Show}}<div class="wide">{{template "cost" .Cost}}</div>{{end}}
       <div class="actions"><button class="danger" type="submit">Restore VM</button></div>
     </form>
   </div>
@@ -92,6 +94,7 @@
       <input type="hidden" name="path" value="{{.Path}}">
       <label class="wide">Target directory on {{if eq $on "server"}}the server{{else}}the agent{{end}} <input name="target" class="mono" value="{{.Target}}" required></label>
       <label class="check wide"><input type="checkbox" name="overwrite"> Overwrite existing files in the target</label>
+      {{if .Cost.Show}}<div class="wide">{{template "cost" .Cost}}{{if .Path}} <span class="muted">for the whole backup; this folder costs no more</span>{{end}}</div>{{end}}
       <div class="actions"><button type="submit">Restore</button></div>
     </form>
   </div>

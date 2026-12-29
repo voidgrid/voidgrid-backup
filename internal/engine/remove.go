@@ -110,6 +110,7 @@ func (e *Engine) Wipe(ctx context.Context, r Repo) (blobs, bytes int64, err erro
 	} else if err != nil {
 		return 0, 0, err
 	}
+	ctx = e.countTraffic(ctx, r)
 	st, err := storage(ctx, r.Config, false)
 	if err != nil {
 		return 0, 0, err

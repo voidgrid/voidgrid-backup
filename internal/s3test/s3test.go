@@ -27,6 +27,42 @@ type Server struct {
 	objects map[string]object
 	etag    func([]byte) string
 	gets    int
+	sent    Requests
+}
+
+// Requests is what clients asked for and got.
+type Requests struct {
+	Down        int64 // bytes of objects
+	Lists, Puts int64
+	Gets        int64 // of an object, its metadata only included
+}
+
+// Sent is everything since the start.
+func (s *Server) Sent() Requests {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sent
+}
+
+func (s *Server) count(r Requests) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent.Down += r.Down
+	s.sent.Lists += r.Lists
+	s.sent.Puts += r.Puts
+	s.sent.Gets += r.Gets
+}
+
+// countingWriter counts the body of a reply.
+type countingWriter struct {
+	http.ResponseWriter
+	n int64
+}
+
+func (w *countingWriter) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	w.n += int64(n)
+	return n, err
 }
 
 type object struct {
@@ -114,6 +150,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = io.WriteString(w, `<LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/"></LocationConstraint>`)
 			return
 		}
+		s.count(Requests{Lists: 1})
 		s.list(w, q.Get("prefix"))
 		return
 	}
@@ -125,6 +162,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.Put(key, body)
+		s.count(Requests{Puts: 1})
 		s.mu.Lock()
 		w.Header().Set("ETag", `"`+s.objects[key].etag+`"`)
 		s.mu.Unlock()
@@ -132,6 +170,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Put(key, nil)
 		w.WriteHeader(http.StatusNoContent)
 	default:
+		s.count(Requests{Gets: 1})
 		s.mu.Lock()
 		o, ok := s.objects[key]
 		if ok && r.Method == http.MethodGet && strings.HasPrefix(key[strings.LastIndex(key, "/")+1:], "p") {
@@ -148,7 +187,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("ETag", `"`+o.etag+`"`)
 		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeContent(w, r, "", o.at, bytes.NewReader(o.body))
+		cw := &countingWriter{ResponseWriter: w}
+		http.ServeContent(cw, r, "", o.at, bytes.NewReader(o.body))
+		s.count(Requests{Down: cw.n})
 	}
 }
 
