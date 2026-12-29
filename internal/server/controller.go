@@ -72,6 +72,7 @@ type Controller struct {
 	cancels  runCancels // the Cancel button for runs in progress
 	conns    connSlots  // simultaneous connections per SFTP host
 	// snapLocks holds a *sync.Mutex per job ID; see snapLock.
+	stages    sync.Map // job ID -> what its running operation is doing
 	snapLocks sync.Map
 }
 

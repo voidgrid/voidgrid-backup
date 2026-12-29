@@ -28,6 +28,7 @@ type RunProgress struct {
 	EstimatedBytes                  int64 // 0 until Kopia has sized the source
 	Dir                             string
 	At                              time.Time
+	Rate                            int64 // bytes of new data per second between the last two polls
 }
 
 // Done is the share of the estimated size dealt with, 0 to 100, or -1 while
@@ -51,6 +52,9 @@ func (p RunProgress) Text() string {
 	} else {
 		parts = append(parts, fmt.Sprintf("scanning, %d files", p.Files))
 	}
+	if p.Rate > 0 {
+		parts = append(parts, HumanBytes(p.Rate)+"/s")
+	}
 	if dir := p.relDir(); dir != "" {
 		parts = append(parts, dir)
 	}
@@ -73,6 +77,35 @@ func (p RunProgress) relDir() string {
 		return "…/" + path.Join(parts[len(parts)-2:]...)
 	}
 	return dir
+}
+
+// rate is the new data dealt with per second between two polls, 0 when there
+// was none. Files unchanged since the last snapshot are not counted: they are
+// skipped, not sent.
+func rate(last, now RunProgress) int64 {
+	took := now.At.Sub(last.At)
+	if took <= 0 || now.HashedBytes <= last.HashedBytes {
+		return 0
+	}
+	return int64(float64(now.HashedBytes-last.HashedBytes) / took.Seconds())
+}
+
+// setStage records what a running job is doing now, "" to clear it.
+func (c *Controller) setStage(jobID, stage string) {
+	if stage == "" {
+		c.stages.Delete(jobID)
+		return
+	}
+	c.stages.Store(jobID, stage)
+}
+
+// JobStage is what a running job is doing, "" for a plain backup.
+func (c *Controller) JobStage(jobID string) string {
+	if v, ok := c.stages.Load(jobID); ok && c.IsRunning(jobID) {
+		s, _ := v.(string)
+		return s
+	}
+	return ""
 }
 
 // progressBook keeps the last RunProgress of each running job.
@@ -135,12 +168,16 @@ func (c *Controller) trackProgress(jobID string, every time.Duration, fetch func
 					c.progress.clear(jobID)
 					continue
 				}
-				c.progress.set(jobID, RunProgress{
+				now := RunProgress{
 					Path: resp.GetPath(), Files: resp.GetFiles(), HashedFiles: resp.GetHashedFiles(),
 					CachedFiles: resp.GetCachedFiles(), HashedBytes: resp.GetHashedBytes(),
 					CachedBytes: resp.GetCachedBytes(), EstimatedBytes: resp.GetEstimatedBytes(),
 					Dir: resp.GetDir(), At: time.Now(),
-				})
+				}
+				if last, ok := c.progress.get(jobID); ok && last.Path == now.Path {
+					now.Rate = rate(last, now)
+				}
+				c.progress.set(jobID, now)
 			}
 		}
 	}()

@@ -137,6 +137,15 @@ func (c *Controller) ImportDump(ctx context.Context, jobID, snapshotID, service 
 }
 
 func (c *Controller) stackOp(ctx context.Context, jobID, onID string, inPlace bool, kind string, op jobOpFunc) (catalog.Run, error) {
+	// An archive names its own stages.
+	switch kind {
+	case "restore":
+		c.setStage(jobID, "restoring")
+		defer c.setStage(jobID, "")
+	case "import":
+		c.setStage(jobID, "importing")
+		defer c.setStage(jobID, "")
+	}
 	return c.jobOp(ctx, jobID, onID, inPlace, kind, catalog.JobStack, op)
 }
 

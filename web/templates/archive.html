@@ -27,7 +27,7 @@
       <thead><tr><th>Stack</th><th>Host</th><th>Progress</th></tr></thead>
       <tbody>
       {{range .Running}}
-        <tr><td><a href="/jobs/{{.ID}}">{{.Stack.Project}}</a></td><td>{{.Agent}}</td><td><span class="running">running</span>{{with .Progress}} <span class="muted prog" title="{{.Dir}}">{{.Text}}</span>{{end}}</td></tr>
+        <tr><td><a href="/jobs/{{.ID}}">{{.Stack.Project}}</a></td><td>{{.Agent}}</td><td>{{template "runstate" .}}</td></tr>
       {{end}}
       </tbody>
     </table>

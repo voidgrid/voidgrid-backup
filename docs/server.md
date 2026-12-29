@@ -715,6 +715,9 @@ While a job runs, its row and its page show where the upload is, for example
 source it shows `scanning, N files`. The figures come from the agent every few
 seconds and the pages refresh every three while anything runs. See
 [agent.md](agent.md#progress).
+A progress bar and the current speed of new data appear with the figures. An
+archive, a verify and a restore also name their stage; verifying and restoring
+report no percentage.
 
 A job page has "Back up now", "Verify repository", the schedule switch, a
 collapsed **Delete...** form, run history and the snapshot list (the Jobs list

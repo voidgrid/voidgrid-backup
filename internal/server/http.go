@@ -608,6 +608,7 @@ type jobRow struct {
 	Next        time.Time
 	Running     bool
 	Progress    *RunProgress  // where its upload is, while it runs and its agent reports one
+	Stage       string        // what it is doing, when it is more than a plain backup
 	Clashes     []string      // other jobs it would run alongside in the next 24 h
 	Dur         time.Duration // how long a run is expected to take; see jobDuration
 	Longest     time.Duration // the longest of the runs Dur was taken from
@@ -691,7 +692,7 @@ func (u *ui) renderJobs(w http.ResponseWriter, r *http.Request, code int, p jobs
 }
 
 func (u *ui) jobRow(ctx context.Context, j catalog.Job, agents []catalog.Agent, repos []catalog.Repository) jobRow {
-	row := jobRow{Job: j, Running: u.c.IsRunning(j.ID)}
+	row := jobRow{Job: j, Running: u.c.IsRunning(j.ID), Stage: u.c.JobStage(j.ID)}
 	if p, ok := u.c.JobProgress(j.ID); ok {
 		row.Progress = &p
 	}

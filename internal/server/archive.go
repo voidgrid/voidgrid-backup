@@ -52,11 +52,15 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 				KeepMonthly: safeint.Int32(job.Keep.Monthly), KeepAnnual: safeint.Int32(job.Keep.Annual),
 			},
 		}
+		defer c.setStage(job.ID, "")
+		c.setStage(job.ID, "stopping and backing up")
+		stopProgress := c.pollAgentProgress(job.ID, agent)
 		resp, err := withStorageSlot(rctx, c, repo, func() (*agentpb.BackupResponse, error) {
 			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {
 				return cl.Backup(ctx, req)
 			})
 		})
+		stopProgress()
 		if err != nil {
 			return err
 		}
@@ -75,6 +79,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 		}
 		run.Bytes, run.Files = backup.Bytes, backup.Files
 
+		c.setStage(job.ID, "verifying")
 		check, err := withStorageSlot(rctx, c, repo, func() (*agentpb.CheckResponse, error) {
 			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.CheckResponse, error) {
 				return cl.Check(ctx, &agentpb.CheckRequest{Repository: toProtoRepo(repo, agent.ID),
@@ -90,6 +95,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 			return fmt.Errorf("not archived, verifying found problems:\n%s", verified.Error)
 		}
 
+		c.setStage(job.ID, "pinning the snapshot")
 		id, err := c.pinSnapshot(rctx, repo, agent, resp.GetResults()[0].GetSnapshotId(), true)
 		if err != nil {
 			return fmt.Errorf("not archived, the snapshot could not be pinned: %w", err)

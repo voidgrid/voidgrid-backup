@@ -39,6 +39,36 @@ func TestRunProgressText(t *testing.T) {
 	}
 }
 
+func TestProgressRate(t *testing.T) {
+	now := time.Now()
+	last := RunProgress{HashedBytes: 1 << 20, CachedBytes: 0, At: now}
+	next := RunProgress{HashedBytes: 11 << 20, CachedBytes: 1 << 30, At: now.Add(5 * time.Second)}
+	if got := rate(last, next); got != 2<<20 {
+		t.Fatalf("rate = %d, want %d", got, 2<<20)
+	}
+	if got := rate(next, next); got != 0 {
+		t.Fatalf("rate with nothing new = %d", got)
+	}
+	next.Rate = 2 << 20
+	if text := next.Text(); !strings.Contains(text, "2.0 MiB/s") {
+		t.Fatalf("no speed in %q", text)
+	}
+}
+
+func TestJobsPagesShowTheStage(t *testing.T) {
+	c, job, _ := setupJob(t)
+	srv := httptest.NewServer(NewHandler(c))
+	defer srv.Close()
+	client := authedClient(t, c, srv)
+	if !c.inflight.start(job.ID) {
+		t.Fatal("could not mark the job running")
+	}
+	defer c.inflight.done(job.ID)
+	c.setStage(job.ID, "verifying")
+	get(t, client, srv.URL+"/jobs", "verifying")
+	get(t, client, srv.URL+"/jobs/"+job.ID, "verifying")
+}
+
 func TestTrackProgressKeepsTheLastReplyAndClearsAtTheEnd(t *testing.T) {
 	c := newController(t)
 	if !c.inflight.start("job1") {

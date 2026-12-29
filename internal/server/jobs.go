@@ -530,6 +530,8 @@ func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, e
 	if run.ID, err = c.Catalog.StartRun(ctx, jobID, run.Kind, run.Trigger, run.StartedAt); err != nil {
 		return catalog.Run{}, err
 	}
+	c.setStage(jobID, "verifying")
+	defer c.setStage(jobID, "")
 	slog.Info("check started", "job", jobID, "agent", agent.Name)
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
@@ -683,6 +685,8 @@ func (c *Controller) Restore(ctx context.Context, jobID, onID, snapshotID, path,
 	if run.ID, err = c.Catalog.StartRun(ctx, jobID, run.Kind, run.Trigger, run.StartedAt); err != nil {
 		return catalog.Run{}, err
 	}
+	c.setStage(jobID, "restoring")
+	defer c.setStage(jobID, "")
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
 	resp, err := runOnFrom(rctx, c, agent, repo, runTimeout, func(ctx context.Context, er engine.Repo) (*agentpb.RestoreResponse, error) {
