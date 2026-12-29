@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -20,7 +21,15 @@ import (
 // Start runs the server until the test ends. It serves the whole filesystem to
 // anyone holding the generated client key, whose private half it writes to
 // keyFile. The test chooses where under the filesystem a repository lives.
+// Commands are refused, as by a server that only does SFTP.
 func Start(t *testing.T) (port int, keyFile string) {
+	t.Helper()
+	return StartShell(t, nil)
+}
+
+// StartShell is Start for a server that also runs commands: each is handed to
+// a local shell after shell has had the chance to change it. nil refuses them.
+func StartShell(t *testing.T, shell func(command string) string) (port int, keyFile string) {
 	t.Helper()
 	_, hostPriv, _ := ed25519.GenerateKey(rand.Reader)
 	hostSigner, err := ssh.NewSignerFromKey(hostPriv)
@@ -62,13 +71,13 @@ func Start(t *testing.T) (port int, keyFile string) {
 			if err != nil {
 				return
 			}
-			go serve(c, cfg)
+			go serve(c, cfg, shell)
 		}
 	}()
 	return lis.Addr().(*net.TCPAddr).Port, keyFile
 }
 
-func serve(c net.Conn, cfg *ssh.ServerConfig) {
+func serve(c net.Conn, cfg *ssh.ServerConfig, shell func(string) string) {
 	sc, chans, reqs, err := ssh.NewServerConn(c, cfg)
 	if err != nil {
 		_ = c.Close()
@@ -87,6 +96,11 @@ func serve(c net.Conn, cfg *ssh.ServerConfig) {
 		}
 		go func() {
 			for req := range creqs {
+				if req.Type == "exec" && shell != nil && len(req.Payload) > 4 {
+					_ = req.Reply(true, nil)
+					go runCommand(ch, shell(string(req.Payload[4:])))
+					continue
+				}
 				ok := req.Type == "subsystem" && len(req.Payload) > 4 && string(req.Payload[4:]) == "sftp"
 				_ = req.Reply(ok, nil)
 				if ok {
@@ -102,4 +116,15 @@ func serve(c net.Conn, cfg *ssh.ServerConfig) {
 			}
 		}()
 	}
+}
+
+func runCommand(ch ssh.Channel, command string) {
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
+	var status struct{ Code uint32 }
+	if err := cmd.Run(); err != nil {
+		status.Code = 1
+	}
+	_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(status))
+	_ = ch.Close()
 }

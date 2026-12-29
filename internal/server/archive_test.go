@@ -121,14 +121,14 @@ func TestArchiveRefusesAnOlderAgent(t *testing.T) {
 func TestVerifyPercentSetting(t *testing.T) {
 	ctx := context.Background()
 	c := newController(t)
-	if got := c.VerifyPercent(ctx); got != 5 {
+	if got := c.VerifyPercent(ctx, "r"); got != 5 {
 		t.Fatalf("default = %d", got)
 	}
-	if err := c.SetVerifyPercent(ctx, "25"); err != nil || c.VerifyPercent(ctx) != 25 {
-		t.Fatalf("set: %d %v", c.VerifyPercent(ctx), err)
+	if err := c.SetVerifyPercent(ctx, "r", "25"); err != nil || c.VerifyPercent(ctx, "r") != 25 || c.VerifyPercent(ctx, "other") != 5 {
+		t.Fatalf("set: %d %v", c.VerifyPercent(ctx, "r"), err)
 	}
 	for _, bad := range []string{"101", "-1", "some"} {
-		if err := c.SetVerifyPercent(ctx, bad); err == nil {
+		if err := c.SetVerifyPercent(ctx, "r", bad); err == nil {
 			t.Fatalf("%q was accepted", bad)
 		}
 	}
@@ -149,15 +149,15 @@ func TestVerifyOneBackup(t *testing.T) {
 	defer srv.Close()
 	get(t, authedClient(t, c, srv), srv.URL+"/jobs/"+job.ID, "/snapshots/"+snaps[0].ID+"/verify")
 
-	run, err := c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID)
-	if err != nil || run.Status != catalog.RunSuccess || !strings.Contains(run.Summary, "only: 1 snapshots") {
+	run, err := c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID, false)
+	if err != nil || run.Status != catalog.RunSuccess || !strings.Contains(run.Summary, " packs OK") || run.Bytes != 0 {
 		t.Fatalf("check: %+v %v", run, err)
 	}
-	if _, err := c.RunSnapshotCheck(ctx, job.ID, "0123456789abcdef"); err == nil {
+	if _, err := c.RunSnapshotCheck(ctx, job.ID, "0123456789abcdef", false); err == nil {
 		t.Fatal("a snapshot that is not the job's was accepted")
 	}
 	a.Features = []string{archiveFeature}
-	run, err = c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID)
+	run, err = c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID, true)
 	if err != nil || run.Status != catalog.RunFailed || !strings.Contains(run.Error, "upgrade this agent") {
 		t.Fatalf("older agent: %+v %v", run, err)
 	}

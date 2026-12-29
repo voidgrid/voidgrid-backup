@@ -196,6 +196,7 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 
 	// Repositories.
 	var maintFailed, notInitialized []string
+	var verifyLines []statusLine
 	for _, rp := range repos {
 		if rp.InitializedAt.IsZero() {
 			notInitialized = append(notInitialized, rp.Name)
@@ -203,6 +204,11 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 		}
 		if m, ok := u.c.RepoMaintenance(ctx, rp.ID); ok && m.Status == "failed" {
 			maintFailed = append(maintFailed, rp.Name)
+		}
+		if runs, err := u.c.Catalog.ListVerifyRuns(ctx, rp.ID, 1); err == nil && len(runs) > 0 && runs[0].Status == "failed" && runs[0].AckedAt.IsZero() {
+			verifyLines = append(verifyLines, statusLine{Label: "Verify", Level: "bad", Href: "/repositories",
+				Text: fmt.Sprintf("verify of %s failed %s", rp.Name, ago(runs[0].StartedAt)),
+				Ack:  fmt.Sprintf("/repositories/%s/verify/%d/ack", rp.ID, runs[0].ID)})
 		}
 	}
 	rl := statusLine{Label: "Repositories", Href: "/repositories", Level: "ok"}
@@ -232,7 +238,7 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 		nl.Text, nl.Level = whenStr(next)+" · "+nextName, "ok"
 	}
 
-	p := statusPage{base: u.newBase("Status", "home", r), Lines: append(append([]statusLine{al, jl}, attn...), rl, nl)}
+	p := statusPage{base: u.newBase("Status", "home", r), Lines: append(append([]statusLine{al, jl}, attn...), append(verifyLines, rl, nl)...)}
 	p.Level = "ok"
 	attention := 0
 	for _, l := range p.Lines {

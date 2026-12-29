@@ -57,6 +57,10 @@ func (u *ui) editRepository(w http.ResponseWriter, r *http.Request) {
 		SFTPKnownHosts: f.Get("sftp_known_hosts"), S3AccessKey: f.Get("s3_access_key"), S3Secret: f.Get("s3_secret"),
 		FSPath: f.Get("fs_path"), On: f.Get("on"),
 	}
+	if f.Has("sftp_shell_path") {
+		p := f.Get("sftp_shell_path")
+		in.SFTPShellPath = &p
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), editTimeout+time.Minute)
 	defer cancel()
 	warnings, err := u.c.EditRepository(ctx, id, in)

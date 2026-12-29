@@ -49,6 +49,10 @@ type SFTP struct {
 	// KnownHosts is known_hosts content. Empty at creation means trust on
 	// first use: the agent records the host key it sees.
 	KnownHosts string `json:"known_hosts,omitempty"`
+	// ShellPath is Path as commands run over SSH see it, when that differs, as
+	// on some NAS systems. Only a verify that has the server compute checksums
+	// uses it.
+	ShellPath string `json:"shell_path,omitempty"`
 }
 
 type S3 struct {
@@ -207,9 +211,14 @@ func (c Config) ForServer() (Config, error) {
 // Fingerprint changes whenever the storage settings change, so agents can
 // drop a stale local connection. It ignores the server-only path and the
 // per-agent key table (an agent fingerprints the config it was sent), and the
-// sizes, which are facts about the repository and not how to reach it.
+// sizes and the path over SSH, which do not change how Kopia connects.
 func (c Config) Fingerprint() string {
 	c.ChunkKiB, c.PackMiB = 0, 0
+	if c.SFTP != nil {
+		s := *c.SFTP
+		s.ShellPath = ""
+		c.SFTP = &s
+	}
 	b, _ := json.Marshal(c.ForAgent(""))
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:6])

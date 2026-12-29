@@ -45,6 +45,10 @@ const (
 	Agent_RepoStats_FullMethodName        = "/voidgridbackup.agent.v1.Agent/RepoStats"
 	Agent_TakePackRecords_FullMethodName  = "/voidgridbackup.agent.v1.Agent/TakePackRecords"
 	Agent_AckPackRecords_FullMethodName   = "/voidgridbackup.agent.v1.Agent/AckPackRecords"
+	Agent_ListPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/ListPacks"
+	Agent_HashPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/HashPacks"
+	Agent_ReadPacks_FullMethodName        = "/voidgridbackup.agent.v1.Agent/ReadPacks"
+	Agent_PackUsers_FullMethodName        = "/voidgridbackup.agent.v1.Agent/PackUsers"
 	Agent_Logs_FullMethodName             = "/voidgridbackup.agent.v1.Agent/Logs"
 )
 
@@ -115,6 +119,16 @@ type AgentClient interface {
 	// until it is acknowledged, so none are lost with a connection.
 	TakePackRecords(ctx context.Context, in *TakePackRecordsRequest, opts ...grpc.CallOption) (*TakePackRecordsResponse, error)
 	AckPackRecords(ctx context.Context, in *AckPackRecordsRequest, opts ...grpc.CallOption) (*AckPackRecordsResponse, error)
+	// Verifying packs, for an agent with "verify-checksums" in
+	// PingResponse.features. The server compares what these return with its
+	// records. Nothing in storage is changed.
+	ListPacks(ctx context.Context, in *ListPacksRequest, opts ...grpc.CallOption) (*ListPacksResponse, error)
+	// The storage computes the checksums; nothing is downloaded over SFTP.
+	HashPacks(ctx context.Context, in *HashPacksRequest, opts ...grpc.CallOption) (*HashPacksResponse, error)
+	// Downloads the packs, hashes them as stored and decrypts all they hold.
+	ReadPacks(ctx context.Context, in *ReadPacksRequest, opts ...grpc.CallOption) (*ReadPacksResponse, error)
+	// The snapshots with data in any of the packs.
+	PackUsers(ctx context.Context, in *PackUsersRequest, opts ...grpc.CallOption) (*PackUsersResponse, error)
 	// The agent's recent log lines, kept in memory (lost when it restarts).
 	Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (*LogsResponse, error)
 }
@@ -387,6 +401,46 @@ func (c *agentClient) AckPackRecords(ctx context.Context, in *AckPackRecordsRequ
 	return out, nil
 }
 
+func (c *agentClient) ListPacks(ctx context.Context, in *ListPacksRequest, opts ...grpc.CallOption) (*ListPacksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPacksResponse)
+	err := c.cc.Invoke(ctx, Agent_ListPacks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) HashPacks(ctx context.Context, in *HashPacksRequest, opts ...grpc.CallOption) (*HashPacksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(HashPacksResponse)
+	err := c.cc.Invoke(ctx, Agent_HashPacks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) ReadPacks(ctx context.Context, in *ReadPacksRequest, opts ...grpc.CallOption) (*ReadPacksResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReadPacksResponse)
+	err := c.cc.Invoke(ctx, Agent_ReadPacks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentClient) PackUsers(ctx context.Context, in *PackUsersRequest, opts ...grpc.CallOption) (*PackUsersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PackUsersResponse)
+	err := c.cc.Invoke(ctx, Agent_PackUsers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) Logs(ctx context.Context, in *LogsRequest, opts ...grpc.CallOption) (*LogsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(LogsResponse)
@@ -464,6 +518,16 @@ type AgentServer interface {
 	// until it is acknowledged, so none are lost with a connection.
 	TakePackRecords(context.Context, *TakePackRecordsRequest) (*TakePackRecordsResponse, error)
 	AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error)
+	// Verifying packs, for an agent with "verify-checksums" in
+	// PingResponse.features. The server compares what these return with its
+	// records. Nothing in storage is changed.
+	ListPacks(context.Context, *ListPacksRequest) (*ListPacksResponse, error)
+	// The storage computes the checksums; nothing is downloaded over SFTP.
+	HashPacks(context.Context, *HashPacksRequest) (*HashPacksResponse, error)
+	// Downloads the packs, hashes them as stored and decrypts all they hold.
+	ReadPacks(context.Context, *ReadPacksRequest) (*ReadPacksResponse, error)
+	// The snapshots with data in any of the packs.
+	PackUsers(context.Context, *PackUsersRequest) (*PackUsersResponse, error)
 	// The agent's recent log lines, kept in memory (lost when it restarts).
 	Logs(context.Context, *LogsRequest) (*LogsResponse, error)
 	mustEmbedUnimplementedAgentServer()
@@ -553,6 +617,18 @@ func (UnimplementedAgentServer) TakePackRecords(context.Context, *TakePackRecord
 }
 func (UnimplementedAgentServer) AckPackRecords(context.Context, *AckPackRecordsRequest) (*AckPackRecordsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method AckPackRecords not implemented")
+}
+func (UnimplementedAgentServer) ListPacks(context.Context, *ListPacksRequest) (*ListPacksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListPacks not implemented")
+}
+func (UnimplementedAgentServer) HashPacks(context.Context, *HashPacksRequest) (*HashPacksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method HashPacks not implemented")
+}
+func (UnimplementedAgentServer) ReadPacks(context.Context, *ReadPacksRequest) (*ReadPacksResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReadPacks not implemented")
+}
+func (UnimplementedAgentServer) PackUsers(context.Context, *PackUsersRequest) (*PackUsersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PackUsers not implemented")
 }
 func (UnimplementedAgentServer) Logs(context.Context, *LogsRequest) (*LogsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Logs not implemented")
@@ -1046,6 +1122,78 @@ func _Agent_AckPackRecords_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_ListPacks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPacksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ListPacks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ListPacks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ListPacks(ctx, req.(*ListPacksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_HashPacks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HashPacksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).HashPacks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_HashPacks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).HashPacks(ctx, req.(*HashPacksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_ReadPacks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadPacksRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).ReadPacks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_ReadPacks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).ReadPacks(ctx, req.(*ReadPacksRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Agent_PackUsers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PackUsersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).PackUsers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_PackUsers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).PackUsers(ctx, req.(*PackUsersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_Logs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(LogsRequest)
 	if err := dec(in); err != nil {
@@ -1174,6 +1322,22 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AckPackRecords",
 			Handler:    _Agent_AckPackRecords_Handler,
+		},
+		{
+			MethodName: "ListPacks",
+			Handler:    _Agent_ListPacks_Handler,
+		},
+		{
+			MethodName: "HashPacks",
+			Handler:    _Agent_HashPacks_Handler,
+		},
+		{
+			MethodName: "ReadPacks",
+			Handler:    _Agent_ReadPacks_Handler,
+		},
+		{
+			MethodName: "PackUsers",
+			Handler:    _Agent_PackUsers_Handler,
 		},
 		{
 			MethodName: "Logs",

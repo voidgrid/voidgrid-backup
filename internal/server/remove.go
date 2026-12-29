@@ -44,7 +44,7 @@ func (c *Controller) repoIdle(ctx context.Context, repoID string) error {
 	if len(using) > 0 {
 		return RepoInUseError{Jobs: using}
 	}
-	if c.IsRunning(repoMeasureKey(repoID)) || c.IsRunning(repoWipeKey(repoID)) || c.IsRunning(repoMaintRunKey(repoID)) {
+	if c.IsRunning(repoMeasureKey(repoID)) || c.IsRunning(repoWipeKey(repoID)) || c.IsRunning(repoMaintRunKey(repoID)) || c.IsRunning(repoVerifyKey(repoID)) {
 		return ErrRunning
 	}
 	return nil
@@ -57,7 +57,8 @@ func (c *Controller) forgetRepository(ctx context.Context, repoID string) error 
 		return err
 	}
 	if err := c.Catalog.DeleteSettings(ctx, repoStatsKey(repoID), repoWipeErrKey(repoID), repoMaintKey(repoID),
-		repoServerCreatedKey(repoID), serverReachKey(repoID), repoMaintByKey(repoID), repoMaintSchedKey(repoID)); err != nil {
+		repoServerCreatedKey(repoID), serverReachKey(repoID), repoMaintByKey(repoID), repoMaintSchedKey(repoID),
+		repoVerifyPercentKey(repoID), repoETagMD5Key(repoID)); err != nil {
 		slog.Warn("clear the repository's settings", "repo", repoID, "err", err)
 	}
 	return nil

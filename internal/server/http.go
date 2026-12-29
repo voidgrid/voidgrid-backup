@@ -92,6 +92,10 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /repositories/{id}/maintainer", u.setMaintainer)
 	mux.HandleFunc("POST /repositories/{id}/maint-schedule", u.setMaintSchedule)
 	mux.HandleFunc("POST /settings/sftp-cap", u.setSFTPCap)
+	mux.HandleFunc("POST /repositories/{id}/verify", u.verifyRepository)
+	mux.HandleFunc("POST /repositories/{id}/verify/cancel", u.cancelVerify)
+	mux.HandleFunc("POST /repositories/{id}/verify/percent", u.setVerifyPercent)
+	mux.HandleFunc("POST /repositories/{id}/verify/{run}/ack", u.ackVerify)
 	mux.HandleFunc("POST /repositories/{id}/takeover", u.takeOverMaintenance)
 	mux.HandleFunc("POST /repositories/{id}/agents", u.assignAgent)
 	mux.HandleFunc("POST /repositories/{id}/agents/{agent}/remove", u.unassignAgent)
@@ -404,6 +408,7 @@ type repoRow struct {
 	ServerNote  string          // whether the server can open it, from the last check
 	ServerWarn  bool            // ServerNote is a warning: the server cannot
 	Checksums   int             // packs whose checksums are recorded
+	Verify      repoVerify
 }
 
 // assignedAgent is an agent that may use a repository.
@@ -480,6 +485,8 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 		}
 		row.WipeError = u.c.WipeError(ctx, rp.ID)
 		row.Checksums, _ = u.c.Catalog.CountPackRecords(ctx, rp.ID)
+		row.Verify = u.repoVerify(ctx, rp.ID, row.Stats)
+		p.Measuring = p.Measuring || row.Verify.Running
 		row.ServerNote, row.ServerWarn = u.c.ServerReachNote(ctx, rp)
 		row.MaintBy = u.c.MaintainedBy(ctx, rp.ID)
 		row.MaintSched = u.c.MaintSchedule(ctx, rp.ID)
@@ -806,7 +813,7 @@ type jobPage struct {
 	// the server: only when the job's agent is unreachable and the server can
 	// open the repository.
 	AgentDown, ServerOK bool
-	VerifyPercent       int // share of the data Verify repository reads back
+	RepoVerifying       bool // its repository is being verified
 }
 
 func (u *ui) job(w http.ResponseWriter, r *http.Request) {
@@ -822,7 +829,7 @@ func (u *ui) job(w http.ResponseWriter, r *http.Request) {
 	}
 	agents, _ := u.c.Catalog.ListAgents(ctx)
 	repos, _ := u.c.Catalog.ListRepositories(ctx)
-	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), VerifyPercent: u.c.VerifyPercent(ctx)}
+	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), RepoVerifying: u.c.IsRunning(repoVerifyKey(j.RepositoryID))}
 	if p.Runs, err = u.c.Catalog.ListRuns(ctx, j.ID, 25); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -977,51 +984,6 @@ func (u *ui) runJob(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	redirectNotice(w, r, back, "Backup started.")
-}
-
-func (u *ui) checkJob(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if _, err := u.c.Catalog.Job(r.Context(), id); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if u.c.IsRunning(id) {
-		redirectNotice(w, r, "/jobs/"+id, ErrRunning.Error())
-		return
-	}
-	// The Archive page's button sends no figure and uses the saved one.
-	if v := r.FormValue("percent"); v != "" {
-		if err := u.c.SetVerifyPercent(r.Context(), v); err != nil {
-			redirectNotice(w, r, "/jobs/"+id, err.Error())
-			return
-		}
-	}
-	ctx := context.WithoutCancel(r.Context()) // the check outlives the request
-	go func() {
-		if _, err := u.c.RunCheck(ctx, id); err != nil && !errors.Is(err, ErrRunning) {
-			slog.Error("manual check", "job", id, "err", err)
-		}
-	}()
-	redirectNotice(w, r, "/jobs/"+id, "Check started.")
-}
-
-func (u *ui) checkSnapshot(w http.ResponseWriter, r *http.Request) {
-	id, sid := r.PathValue("id"), r.PathValue("sid")
-	if _, err := u.c.Catalog.Job(r.Context(), id); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if u.c.IsRunning(id) {
-		redirectNotice(w, r, "/jobs/"+id, ErrRunning.Error())
-		return
-	}
-	ctx := context.WithoutCancel(r.Context()) // the check outlives the request
-	go func() {
-		if _, err := u.c.RunSnapshotCheck(ctx, id, sid); err != nil && !errors.Is(err, ErrRunning) {
-			slog.Error("snapshot check", "job", id, "err", err)
-		}
-	}()
-	redirectNotice(w, r, "/jobs/"+id, "Verifying that backup. The result appears under Runs.")
 }
 
 func (u *ui) toggleJob(w http.ResponseWriter, r *http.Request) {

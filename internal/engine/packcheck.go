@@ -309,7 +309,7 @@ func (c *packCheck) readPack(ctx context.Context, id blob.ID, p *packPlan) strin
 		if first == nil {
 			first = err
 		}
-		if len(files) < 3 {
+		if len(files) < 3 && path != "" {
 			files[path] = true
 		}
 	}
@@ -321,7 +321,11 @@ func (c *packCheck) readPack(ctx context.Context, id blob.ID, p *packPlan) strin
 		names = append(names, f)
 	}
 	sort.Strings(names)
-	return fmt.Sprintf("pack %s: %d of %d pieces unreadable, used by %s: %v", id, bad, len(p.contents), strings.Join(names, ", "), first)
+	usedBy := ""
+	if len(names) > 0 {
+		usedBy = ", used by " + strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("pack %s: %d of %d pieces unreadable%s: %v", id, bad, len(p.contents), usedBy, first)
 }
 
 // checkProgress is where the running check is, for Progress.

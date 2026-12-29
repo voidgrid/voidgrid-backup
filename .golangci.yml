@@ -31,10 +31,12 @@ linters:
       # the permissions of fixtures in temporary directories (G301, G302, G306),
       # reading a test's own file (G304), cookies built by hand (G124), a test
       # client that skips verifying a self-signed test server (G402), and an
-      # HTTP server in a fake with no header timeout (G112).
+      # HTTP server in a fake with no header timeout (G112), and in the fake SFTP
+      # and S3 servers running a test's shell command (G204) and making the MD5
+      # ETags S3 providers report (G401, G501).
       - path: _test\.go
         linters: [gosec]
-      - path: internal/(docker/dockertest|virt/virttest)/
+      - path: internal/(docker/dockertest|virt/virttest|sftptest|s3test)/
         linters: [gosec]
       # G304 (opening a path held in a variable) is excused for exactly two
       # functions, each in a file of its own, because the path is the operator's

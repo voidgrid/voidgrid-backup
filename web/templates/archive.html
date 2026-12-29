@@ -51,7 +51,8 @@
           <td>{{.OnHost}}</td>
           <td>
             <a href="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}">Restore</a>
-            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}/verify"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Verify</button></form>
+            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}/verify" title="Compares the checksums of the data this archive uses"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Verify</button></form>
+            <form class="inline" method="post" action="/jobs/{{.Job.ID}}/snapshots/{{.Job.ArchiveSnapshot}}/verify" onsubmit="return confirm('Download and check all data of this archive?{{if .Size}} Its source is {{bytes .Size}}; the download is usually smaller.{{end}}')"><input type="hidden" name="all" value="1"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Read all data</button></form>
             <form class="inline" method="post" action="/jobs/{{.Job.ID}}/unarchive"><button class="plain" type="submit" {{if .Job.Running}}disabled{{end}}>Unarchive</button></form>
           </td>
         </tr>

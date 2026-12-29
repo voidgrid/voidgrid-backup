@@ -75,7 +75,7 @@ default.
 
 | Path | What it is | If you lose it |
 | --- | --- | --- |
-| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs, checksums of the packs uploaded | You have to add repositories and jobs again. The backups themselves are safe in the repositories, if you still have their passwords. |
+| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs, checksums of the packs, results of verifies | You have to add repositories and jobs again. The backups themselves are safe in the repositories, if you still have their passwords. |
 | `pki/ca.crt`, `pki/ca.key` | The CA every agent trusts | Every agent has to register again |
 | `pki/registry.crt`, `pki/registry.key` | Certificate of the agent registration listener; the registration token pins it | Recreated, which changes the token: update `VB_TOKEN` on agents that are not approved yet |
 | `pki/server.crt`, `pki/server.key` | The server's client certificate for talking to agents | Recreated from the CA |
@@ -408,10 +408,11 @@ the agent that runs Kopia's compaction and garbage collection.
 - **Checksums** on a repository's card is the number of packs whose size,
   SHA-256 and MD5 the server has on record. They are taken while a pack is
   uploaded, from the bytes before they leave the host, so they say what the
-  storage should have. Nothing is downloaded for them, and nothing compares them
-  with the storage yet. Packs uploaded before this was added, or by an older
-  agent, have none. The records are only in `catalog.db`; losing them does not
-  affect any backup.
+  storage should have. [Verify](#verify) compares the storage with them. Packs
+  uploaded before this was added, or by an older agent, get theirs from the
+  first verify and are "not yet confirmed" until they are read in full. The
+  records are only in `catalog.db`; losing them does not affect any backup, but
+  every pack is then unconfirmed again.
 
 #### Using a repository from another agent
 
@@ -500,7 +501,7 @@ histories and retention never touch each other.
 #### Editing a repository
 
 **Edit...** on a repository's card changes its location or credentials: the
-SFTP path, key file, password and known_hosts; the S3 access key and secret;
+SFTP path, key file, password, known_hosts and path over SSH; the S3 access key and secret;
 or the filesystem directory. The kind, host, port, user, bucket, endpoint,
 prefix and the Kopia password cannot change, because that would be a different
 repository. A blank field keeps what is stored, and secrets are never shown.
@@ -744,8 +745,8 @@ source it shows `scanning, N files`. The figures come from the agent every few
 seconds and the pages refresh every three while anything runs. See
 [agent.md](agent.md#progress).
 A progress bar and the current speed of new data appear with the figures. An
-archive, a verify and a restore also name their stage; verifying and restoring
-report no percentage.
+archive, a verify and a restore also name their stage; restoring reports no
+percentage.
 
 A job page has "Back up now", "Verify repository", the schedule switch, a
 collapsed **Delete...** form, run history and the snapshot list (the Jobs list
@@ -755,27 +756,65 @@ snapshots**, which forgets every snapshot in the job's list first (and keeps the
 job if that fails). That cannot be undone, and the space is released by the next
 full maintenance cycle.
 
-**Verify repository** runs a check on demand: it reads every snapshot's
-metadata and directory listings, confirms that all the data they need still
-exists, downloads a random share of that data (5% unless you change the figure
-beside the button) to decrypt and hash it, and test restores the newest
-snapshot of the job's smallest source (up to 500 MiB) to a scratch directory
-to confirm the restored file count and size match what was recorded. It shares
-the job's run lock, so it can't overlap a backup or restore of the same job,
-and shows up in run history as kind `check`. Other jobs on the same host carry
-on meanwhile, as long as the agent may run more than one operation at once
-(`VB_PARALLEL`, 2 by default).
+**Verify repository** verifies everything in the repository the job backs up
+to, and each backup in the snapshot list has its own **Verify** and **Read all
+data**. See [Verify](#verify).
 
-Each backup in the snapshot list has its own **Verify**, which downloads and
-checks all of that snapshot's data and nothing else. That covers everything a
-restore needs except writing the files to disk.
+### Verify
 
-Data is downloaded in whole packs, straight from the repository rather than
-the host's cache; the check keeps up to 512 MiB of packs, plus the metadata
-cache size, on disk while it runs. Nothing is verified unless you ask. Damage
-only shows when data is read, so data that is never verified or restored can
-be damaged without notice. With Reed-Solomon error correction on, small damage
-is corrected as it is read; the stored copy is not rewritten.
+Damage in storage only shows when data is read, so data that is never verified
+or restored can be damaged without notice. Nothing is verified unless you ask.
+
+**Verify** on a repository's card checks every pack the repository needs. It
+reads the repository's index (a download, though a small one), lists the storage, and looks for packs that
+are missing or have the wrong size. Then it compares checksums, in the way the
+storage allows:
+
+| Storage | How | What it proves | What it does not |
+| --- | --- | --- | --- |
+| SFTP that allows commands | The server runs `sha256sum` or `sha256` over the same SSH login | Every pack is what was recorded, bit for bit | |
+| SFTP that does not | A share of the packs is downloaded, those never confirmed and those read longest ago first | The packs read are good | The others were only checked for presence and size |
+| Local or mounted disk | The agent reads the files where they are | Every pack is what was recorded, bit for bit | |
+| S3 | The provider's checksum (ETag) in the listing is compared with the MD5 from the upload | The provider still lists what was uploaded | Damage at the provider that it has not noticed itself |
+
+- **Whether commands work is tested each time**, by comparing the checksum of
+  one small file with the same file read over SFTP. If it does not match, or the
+  server refuses, the card says why and a share is downloaded instead: 5%, or
+  the figure you set on the card. That is a fine way to run it. A NAS account
+  needs a shell for the other way. If commands there see the repository at
+  another path than SFTP does, set **Path over SSH** under Edit.
+- **S3 providers whose ETags are not MD5** (with some kinds of encryption, for
+  example) are recognised. Verify then compares with the ETag it saw first, so
+  it notices changes from then on, and says so.
+- **"Not yet confirmed"** packs have no checksum from their upload and were
+  never read in full. They are unchanged since the first verify, but nothing
+  shows they were good then. Read all data confirms them.
+- **A checksum that does not fit is not reported at once.** The pack is
+  downloaded first to make sure, up to 100 packs each time.
+
+**Read all data** downloads every pack, decrypts everything in it, reads every
+folder listing and test restores the newest backup of the smallest source (up to 500 MiB). It
+is the most thorough check short of restoring everything. It shows about how
+much it will download and asks first. It keeps up to 512 MiB of packs, plus the
+metadata cache size, on disk while it runs.
+
+**When something is wrong** the run fails, a notification is sent, and the card
+lists the packs, what is wrong with each, and which backups use them. The Status
+page shows it until you acknowledge it. Nothing in storage is changed or
+repaired, and each later verify reports it again until it is gone. With
+Reed-Solomon error correction on, a slightly damaged pack may still be readable;
+the checksum finds it all the same.
+
+A verify runs beside backups and maintenance. It uses one connection to the
+storage at a time and lets other work on the agent in between its parts.
+**Cancel** stops it; what it checked so far is kept. If the server maintains the
+repository, the server verifies it, otherwise an agent that uses it does. The
+agent must support it; upgrade older agents first.
+
+**Verify on one backup** checks only the packs that backup uses, the same way, after
+downloading its folder listings. **Read all data** there downloads those packs.
+Both are recorded in the job's run history as kind `check`, and can't overlap a
+backup or restore of the same job.
 
 ### Archive
 
@@ -797,12 +836,12 @@ server restarts during an archive the stack can be left stopped. The stack's
 agent must support archiving; upgrade older agents first.
 
 An archive is not verified, and neither is any other backup. Press **Verify**
-when you want it checked. Only a restore tests all of the data, so restore one
+or **Read all data** when you want it checked. Only a restore tests all of the data, so restore one
 before deleting anything you cannot afford to lose.
 
 **Archived stacks** lists each one with its snapshot, repository, when it was
 last verified, and whether its containers are still on the host. **Restore**
-opens the snapshot, **Verify** checks the archived snapshot only, and **Unarchive** releases
+opens the snapshot, **Verify** and **Read all data** check the archived snapshot only, and **Unarchive** releases
 the snapshot and leaves the schedule off. An archived job is left off the Jobs
 list and cannot be run, scheduled or edited. Deleting it takes an extra typed
 confirmation on the job's page. A removed stack is not detected yet.

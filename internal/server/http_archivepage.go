@@ -138,6 +138,11 @@ func (u *ui) archivedRow(ctx context.Context, j catalog.Job, agents []catalog.Ag
 	if run, err := u.c.Catalog.LastRun(ctx, j.ID, "check"); err == nil && run.Status == catalog.RunSuccess && run.StartedAt.After(row.Verified) && covers(run, j.ArchiveSnapshot) {
 		row.Verified = run.StartedAt
 	}
+	// So does a later verify of the whole repository.
+	if runs, err := u.c.Catalog.ListVerifyRuns(ctx, j.RepositoryID, 1); err == nil && len(runs) > 0 && runs[0].Status == "ok" &&
+		runs[0].StartedAt.After(j.ArchivedAt) && runs[0].StartedAt.After(row.Verified) {
+		row.Verified = runs[0].StartedAt
+	}
 	return row
 }
 

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -546,88 +545,6 @@ func summarizeBackup(run *catalog.Run, results []*agentpb.PathResult) {
 	run.Error = strings.Join(errs, "\n")
 }
 
-// RunCheck verifies the job's repository: snapshot metadata, blob existence,
-// a spot check of file contents, and (with ECC on) repairs bitrot found
-// along the way. It blocks until the check finishes and records it as a run
-// of the job, sharing the job's inflight lock with backups and restores.
-func (c *Controller) RunCheck(ctx context.Context, jobID string) (catalog.Run, error) {
-	return c.runCheck(ctx, jobID, "")
-}
-
-// RunSnapshotCheck is RunCheck for one of the job's snapshots and nothing else
-// in the repository.
-func (c *Controller) RunSnapshotCheck(ctx context.Context, jobID, snapshotID string) (catalog.Run, error) {
-	snaps, err := c.Catalog.ListSnapshots(ctx, jobID)
-	if err != nil {
-		return catalog.Run{}, err
-	}
-	if !slices.ContainsFunc(snaps, func(s catalog.Snapshot) bool { return s.ID == snapshotID }) {
-		return catalog.Run{}, errors.New("that snapshot is not in the job's list; refresh the list from the repository first")
-	}
-	return c.runCheck(ctx, jobID, snapshotID)
-}
-
-func (c *Controller) runCheck(ctx context.Context, jobID, snapshotID string) (catalog.Run, error) {
-	if !c.inflight.start(jobID) {
-		return catalog.Run{}, ErrRunning
-	}
-	defer c.inflight.done(jobID)
-
-	job, repo, agent, err := c.jobContext(ctx, jobID)
-	if err != nil {
-		return catalog.Run{}, err
-	}
-	run := catalog.Run{JobID: jobID, Kind: "check", Trigger: "manual", StartedAt: time.Now()}
-	if run.ID, err = c.Catalog.StartRun(ctx, jobID, run.Kind, run.Trigger, run.StartedAt); err != nil {
-		return catalog.Run{}, err
-	}
-	percent := c.VerifyPercent(ctx)
-	c.setStage(jobID, "verifying")
-	defer c.setStage(jobID, "")
-	slog.Info("check started", "job", jobID, "agent", agent.Name)
-	rctx, endRun := c.beginRun(ctx, jobID)
-	defer endRun()
-	defer c.pollAgentProgress(jobID, agent)()
-	req := &agentpb.CheckRequest{
-		OpId:                jobID,
-		Repository:          toProtoRepo(repo, agent.ID),
-		VerifyPercent:       float64(percent),
-		TestRestoreMaxBytes: checkTestRestoreMaxBytes,
-	}
-	if snapshotID != "" {
-		// All of it, so there is nothing for a test restore to add but the
-		// writing of files.
-		req.SnapshotId, req.VerifyPercent, req.TestRestoreMaxBytes = snapshotID, 100, 0
-		err = c.requireFeature(rctx, agent, verifyPacksFeature, "verify a single backup")
-	}
-	var resp *agentpb.CheckResponse
-	if err == nil {
-		resp, err = withStorageSlot(rctx, c, repo, func() (*agentpb.CheckResponse, error) {
-			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.CheckResponse, error) {
-				return cl.Check(ctx, req)
-			})
-		})
-	}
-	err = cancelledErr(rctx, err)
-	run.FinishedAt = time.Now()
-	if err != nil {
-		run.Status, run.Error = catalog.RunFailed, runError(err)
-	} else {
-		summarizeCheck(&run, resp)
-		if snapshotID == "" {
-			run.Summary += fmt.Sprintf(" (%d%% sampled)", percent)
-		} else {
-			run.Summary = "snapshot " + shortID(snapshotID) + " only: " + run.Summary
-		}
-	}
-	if ferr := c.finishRun(ctx, run); ferr != nil {
-		slog.Error("record run", "job", jobID, "err", ferr)
-	}
-	slog.Info("check finished", "job", jobID, "status", run.Status, "summary", run.Summary, "err", run.Error)
-	c.notifyOnFailure(context.WithoutCancel(ctx), job.Name, run)
-	return run, nil
-}
-
 // requireFeature fails unless the agent says it supports feature. An older
 // agent would ignore the request's new field and do something else.
 func (c *Controller) requireFeature(ctx context.Context, agent catalog.Agent, feature, what string) error {
@@ -641,53 +558,6 @@ func (c *Controller) requireFeature(ctx context.Context, agent catalog.Agent, fe
 		return fmt.Errorf("the agent on %s cannot %s; upgrade this agent first", agent.Name, what)
 	}
 	return nil
-}
-
-// VerifyPercent is the share of the data a repository check reads back.
-func (c *Controller) VerifyPercent(ctx context.Context) int {
-	v, err := c.Catalog.GetSetting(ctx, verifyPercentKey)
-	if err != nil || v == "" {
-		return defaultVerifyPercent
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 || n > 100 {
-		return defaultVerifyPercent
-	}
-	return n
-}
-
-// SetVerifyPercent keeps the share for this and later verifications.
-func (c *Controller) SetVerifyPercent(ctx context.Context, percent string) error {
-	n, err := strconv.Atoi(strings.TrimSpace(percent))
-	if err != nil || n < 0 || n > 100 {
-		return errors.New("the share of the data to verify must be a whole number from 0 to 100")
-	}
-	return c.Catalog.SetSetting(ctx, verifyPercentKey, strconv.Itoa(n))
-}
-
-func summarizeCheck(run *catalog.Run, resp *agentpb.CheckResponse) {
-	run.Bytes, run.Files = resp.GetBytesRead(), int(resp.GetFilesRead())
-	var errs []string
-	errs = append(errs, resp.GetErrors()...)
-	if resp.GetTestRestoreError() != "" {
-		errs = append(errs, "test restore of "+resp.GetTestRestore()+": "+resp.GetTestRestoreError())
-	}
-	switch {
-	case len(errs) > 0:
-		run.Status = catalog.RunPartial
-	default:
-		run.Status = catalog.RunSuccess
-	}
-	run.Summary = fmt.Sprintf("%d snapshots, %d objects checked, %d files read, %s",
-		resp.GetSnapshots(), resp.GetObjectsChecked(), resp.GetFilesRead(), HumanBytes(resp.GetBytesRead()))
-	if resp.GetPacksTotal() > 0 {
-		run.Summary = fmt.Sprintf("%d snapshots, %d objects checked, %d of %d packs read, %s",
-			resp.GetSnapshots(), resp.GetObjectsChecked(), resp.GetPacksRead(), resp.GetPacksTotal(), HumanBytes(resp.GetBytesRead()))
-	}
-	if resp.GetTestRestore() != "" && resp.GetTestRestoreError() == "" {
-		run.Summary += "; test restored " + resp.GetTestRestore()
-	}
-	run.Error = strings.Join(errs, "\n")
 }
 
 // listRemoteSnapshots lists the job's snapshots from the repository itself,

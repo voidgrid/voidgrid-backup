@@ -123,7 +123,7 @@
       <input type="hidden" name="from" value="{{.From}}">
       <input type="hidden" name="project" value="{{.View.Stack.Project}}">
       <input type="hidden" name="working_dir" value="{{.View.Stack.WorkingDir}}">
-      <p class="hint wide">The stack is stopped, backed up, verified and left stopped. If anything fails it is started again. Nothing on the host is deleted.</p>
+      <p class="hint wide">The stack is stopped, backed up and left stopped. If anything fails it is started again. Nothing on the host is deleted.</p>
       {{if not .View.Job}}<label>Repository <select name="repository" required>{{if not $default}}<option value="" selected disabled>Choose a repository…</option>{{end}}{{range $repos}}<option value="{{.ID}}" {{if eq .ID $default}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
       {{if .View.Mounts}}
       <fieldset>

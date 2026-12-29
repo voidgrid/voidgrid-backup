@@ -10,6 +10,8 @@
       <label>SFTP password <input name="sftp_password" type="password" autocomplete="off" placeholder="blank keeps the stored one"></label>
       <label class="wide">known_hosts (blank keeps the pinned host key)
         <textarea name="sftp_known_hosts">{{.Form.Get "sftp_known_hosts"}}</textarea></label>
+      <label class="wide">Path over SSH (optional) <input class="mono" name="sftp_shell_path" value="{{if .Form.Has "sftp_shell_path"}}{{.Form.Get "sftp_shell_path"}}{{else}}{{.Repo.Config.SFTP.ShellPath}}{{end}}"></label>
+      <p class="hint wide">Only for a server, such as some NAS systems, where commands over SSH see this repository at another path than SFTP does. Verify needs it to have the server compute checksums.</p>
       {{end}}
       {{if .Repo.Config.S3}}
       <label>Access key ID <input name="s3_access_key" value="{{if .Form.Get "s3_access_key"}}{{.Form.Get "s3_access_key"}}{{else}}{{.Repo.Config.S3.AccessKeyID}}{{end}}"></label>

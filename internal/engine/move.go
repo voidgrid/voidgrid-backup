@@ -311,9 +311,23 @@ func moveSFTP(ctx context.Context, s repocfg.SFTP, oldPath, newPath string) erro
 	return nil
 }
 
-// dialSFTP opens an SFTP session the way Kopia's SFTP storage does: the
-// password when there is one, otherwise the key file, and the pinned host key.
+// dialSFTP opens an SFTP session.
 func dialSFTP(ctx context.Context, s repocfg.SFTP) (*pkgsftp.Client, func(), error) {
+	conn, closeSSH, err := dialSSH(ctx, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	cli, err := pkgsftp.NewClient(conn)
+	if err != nil {
+		closeSSH()
+		return nil, nil, fmt.Errorf("start sftp on %s: %w", s.Host, err)
+	}
+	return cli, func() { _ = cli.Close(); closeSSH() }, nil
+}
+
+// dialSSH logs in the way Kopia's SFTP storage does: the password when there is
+// one, otherwise the key file, and the pinned host key.
+func dialSSH(ctx context.Context, s repocfg.SFTP) (*ssh.Client, func(), error) {
 	hostKey, err := hostKeyCallback(s.KnownHosts)
 	if err != nil {
 		return nil, nil, err
@@ -348,12 +362,8 @@ func dialSFTP(ctx context.Context, s repocfg.SFTP) (*pkgsftp.Client, func(), err
 		tidy.CloseWarn("connection to "+addr, conn)
 		return nil, nil, fmt.Errorf("ssh to %s: %w", addr, err)
 	}
-	cli, err := pkgsftp.NewClient(ssh.NewClient(sc, chans, reqs))
-	if err != nil {
-		tidy.Close(sc)
-		return nil, nil, fmt.Errorf("start sftp on %s: %w", addr, err)
-	}
-	return cli, func() { _ = cli.Close(); _ = sc.Close() }, nil
+	cli := ssh.NewClient(sc, chans, reqs)
+	return cli, func() { _ = cli.Close() }, nil
 }
 
 // hostKeyCallback checks the server against known_hosts content. knownhosts

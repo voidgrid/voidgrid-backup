@@ -42,12 +42,17 @@ func runOn[T any](c *Controller, a catalog.Agent, repo catalog.Repository, timeo
 func runOnFrom[T any](parent context.Context, c *Controller, a catalog.Agent, repo catalog.Repository, timeout time.Duration,
 	local func(context.Context, engine.Repo) (T, error),
 	remote func(context.Context, agentpb.AgentClient) (T, error)) (T, error) {
+	return withStorageSlot(parent, c, repo, func() (T, error) {
+		return runHeld(parent, c, a, repo, timeout, local, remote)
+	})
+}
+
+// runHeld is runOnFrom for a caller that already holds a connection to the
+// repository's storage.
+func runHeld[T any](parent context.Context, c *Controller, a catalog.Agent, repo catalog.Repository, timeout time.Duration,
+	local func(context.Context, engine.Repo) (T, error),
+	remote func(context.Context, agentpb.AgentClient) (T, error)) (T, error) {
 	var zero T
-	release, err := c.storageSlot(parent, repo)
-	if err != nil {
-		return zero, err
-	}
-	defer release()
 	if a.ID != ServerHost {
 		return withAgentFrom(parent, c, a, timeout, remote)
 	}

@@ -53,7 +53,7 @@ func TestRepositorySizesAreRecorded(t *testing.T) {
 func TestOlderAgentCreatesOnlyDefaultSizes(t *testing.T) {
 	ctx := context.Background()
 	a, addr := startAgent(t, t.TempDir())
-	a.Features = []string{archiveFeature, verifyPacksFeature}
+	a.Features = []string{archiveFeature, "verify-packs"}
 	c := newController(t)
 	ag, err := enrollTestAgent(t, c, a, "box", addr)
 	if err != nil {

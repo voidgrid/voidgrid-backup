@@ -100,6 +100,18 @@ also when it failed, and the agent then removes them. If the server cannot be
 reached they wait for the next time. A problem with the notes is logged and
 never fails a backup.
 
+## Verifying
+
+The server decides what to verify and compares the results; the agent lists the
+repository's packs, has the storage compute their checksums, and downloads packs
+when asked. On an SFTP repository it logs in with the same key and runs
+`sha256sum` or `sha256` on the pack files, nothing else. A key limited to SFTP
+(`command="internal-sftp"` or a similar rule) still works: the server then has the
+agent download a share of the packs instead. Each part of a verify takes one of the
+agent's turns (`VB_PARALLEL`), so with a limit of 1 a backup waits for the
+current part, not for the whole verify. See
+[Verify](server.md#verify) for what each way proves.
+
 ## Permissions
 
 The agent reads other containers' private data (often root-owned `0600`

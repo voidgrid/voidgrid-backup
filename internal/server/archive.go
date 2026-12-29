@@ -17,14 +17,13 @@ import (
 // ErrArchived refuses anything that would change or back up an archived job.
 var ErrArchived = errors.New("this stack is archived; unarchive it first")
 
-// archiveFeature is what an agent reports when it can archive a stack, and
-// verifyPacksFeature when it can check one snapshot by reading whole packs.
-// Agents that check it file by file are refused: that takes hours.
+// What an agent reports in Ping when it can archive a stack, create a
+// repository with chosen sizes, note pack checksums, and verify by them.
 const (
 	archiveFeature     = "archive"
-	verifyPacksFeature = "verify-packs"
 	repoSizesFeature   = "repo-sizes"
 	packRecordsFeature = "pack-records"
+	verifyFeature      = "verify-checksums"
 )
 
 // Archive backs a stack job's stack up a last time, pins the snapshot and marks the job archived with its schedule off. The

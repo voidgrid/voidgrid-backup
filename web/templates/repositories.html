@@ -35,6 +35,16 @@
         <dd>{{if .Measuring}}<span class="running">measuring…</span> {{end}}{{if .Stats}}{{bytes .Stats.StoredBytes}} <span class="muted">in {{.Stats.Blobs}} blobs{{if .Stats.FSTotal}}, {{bytes .Stats.FSAvail}} free of {{bytes .Stats.FSTotal}}{{end}}, {{when .Stats.At}}{{if .Stats.Via}}, measured by {{.Stats.Via}}{{end}}</span>{{else}}<span class="muted">not measured</span>{{end}}
           {{if not .InitializedAt.IsZero}}<form method="post" action="/repositories/{{.ID}}/stats" class="inline"><button class="plain" type="submit" {{if .Measuring}}disabled{{end}}>{{if .Stats}}Refresh{{else}}Measure{{end}}</button></form>{{end}}</dd></div>
       <div><dt>Checksums</dt><dd title="Taken while uploading, for packs (data files) written since this was added">{{if .Checksums}}recorded for {{.Checksums}} pack{{if ne .Checksums 1}}s{{end}}{{else}}<span class="muted">none recorded yet</span>{{end}}</dd></div>
+      {{if not .InitializedAt.IsZero}}<div><dt>Verify</dt>
+        <dd>{{with .Verify}}{{if .Running}}{{template "runstate" .}}
+            <form method="post" action="/repositories/{{$r.ID}}/verify/cancel" class="inline" onsubmit="return confirm('Cancel the verify? What it checked so far is kept.')"><button class="plain" type="submit">Cancel</button></form>
+          {{else}}{{with .Last}}{{if eq .Status "ok"}}<span class="ok">verified</span>{{else}}<span class="bad">failed</span>{{end}} {{ago .StartedAt}}{{if .Packs}}: {{.Good}} pack{{if ne .Good 1}}s{{end}} OK{{if .Bad}}, <span class="bad">{{.Bad}} bad</span>{{end}}{{if .Unconfirmed}}, <span title="Unchanged since first seen, but never read in full nor recorded at upload. Read all data confirms them.">{{.Unconfirmed}} not yet confirmed</span>{{end}}{{end}}
+            {{if .Method}}<div class="muted">{{.Method}}</div>{{end}}
+            {{if .Error}}<div class="err" style="white-space:pre-line">{{.Error}}</div>{{end}}
+            {{else}}<span class="muted">not verified yet</span>{{end}}
+          <div><form method="post" action="/repositories/{{$r.ID}}/verify" class="inline"><button class="plain" type="submit" {{if $r.Wiping}}disabled{{end}} title="Checks that every pack is there and compares its checksum, with almost no download">Verify</button></form>
+          <form method="post" action="/repositories/{{$r.ID}}/verify" class="inline" onsubmit="return confirm('Download and decrypt all data in this repository? {{if .ReadSize}}That is about {{.ReadSize}}.{{else}}Its size is not known yet: Measure or Verify shows it.{{end}}')"><input type="hidden" name="all" value="1"><button class="plain" type="submit" {{if $r.Wiping}}disabled{{end}}>Read all data</button></form></div>{{end}}
+          {{with .Last}}{{if .Sampled}}<form method="post" action="/repositories/{{$r.ID}}/verify/percent" class="row"><label class="check" title="This storage cannot compute checksums, so each verify downloads this share, longest unread first">Download <input type="number" name="percent" min="0" max="100" value="{{$r.Verify.Percent}}" style="width:5em"> % each time</label><button class="plain" type="submit">Save</button></form>{{end}}{{end}}{{end}}</dd></div>{{end}}
       <div><dt>Maintenance</dt>
         <dd>{{if .Maintaining}}<span class="running">running…</span>
           {{else if .Maint}}{{if not .Maint.LastRun.IsZero}}<span class="{{if eq .Maint.Status "ok"}}ok{{else}}bad{{end}}">{{.Maint.Status}}</span> {{ago .Maint.LastRun}}{{else}}<span class="muted">not run yet</span>{{end}}
@@ -62,6 +72,12 @@
       <table><thead><tr><th>Started</th><th>On</th><th>Status</th><th>Took</th><th>Queued</th></tr></thead><tbody>
       {{range .}}<tr><td>{{when .StartedAt}}</td><td>{{.AgentID}}</td><td><span class="{{if eq .Status "ok"}}ok{{else}}bad{{end}}">{{.Status}}</span></td><td>{{tookMaint .}}</td><td>{{if .Queued}}{{.Queued.Round 1000000000}}{{else}}-{{end}}</td></tr>
       {{if .Error}}<tr><td></td><td colspan="4" class="err">{{.Error}}</td></tr>{{end}}{{end}}
+      </tbody></table></details>{{end}}
+
+    {{with .Verify.Runs}}<details class="repo-more"><summary class="muted">Verify history</summary>
+      <table><thead><tr><th>Started</th><th>On</th><th>Kind</th><th>Status</th><th>Packs OK</th><th>Downloaded</th><th>Took</th></tr></thead><tbody>
+      {{range .}}<tr><td>{{when .StartedAt}}</td><td>{{.AgentID}}</td><td>{{if eq .Kind "read"}}all data{{else}}checksums{{end}}</td><td><span class="{{if eq .Status "ok"}}ok{{else}}bad{{end}}">{{.Status}}</span></td><td>{{.Good}} of {{.Packs}}</td><td>{{bytes .BytesRead}}</td><td>{{.Took.Round 1000000000}}</td></tr>
+      {{if .Error}}<tr><td></td><td colspan="6" class="err" style="white-space:pre-line">{{.Error}}</td></tr>{{end}}{{end}}
       </tbody></table></details>{{end}}
 
     {{if not .Wiping}}

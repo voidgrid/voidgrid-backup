@@ -84,7 +84,7 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 			return res, fmt.Errorf("read blob list: %w", err)
 		}
 	}
-	if err := walkSnapshots(ctx, rep, mans, c, &res); err != nil {
+	if err := walkSnapshots(ctx, rep, mans, c.visit, &res); err != nil {
 		return res, err
 	}
 	var problems []string
@@ -105,10 +105,10 @@ func (e *Engine) Check(ctx context.Context, r Repo, opt CheckOptions) (CheckResu
 	return res, nil
 }
 
-// walkSnapshots reads every folder listing of mans, handing each object to c.
-func walkSnapshots(ctx context.Context, rep repo.Repository, mans []*snapshot.Manifest, c *packCheck, res *CheckResult) error {
+// walkSnapshots reads every folder listing of mans, handing each object to visit.
+func walkSnapshots(ctx context.Context, rep repo.Repository, mans []*snapshot.Manifest, visit snapshotfs.EntryCallback, res *CheckResult) error {
 	tw, err := snapshotfs.NewTreeWalker(ctx, snapshotfs.TreeWalkerOptions{
-		EntryCallback: c.visit, Parallelism: verifyParallelism, MaxErrors: maxVerifyErrors})
+		EntryCallback: visit, Parallelism: verifyParallelism, MaxErrors: maxVerifyErrors})
 	if err != nil {
 		return err
 	}

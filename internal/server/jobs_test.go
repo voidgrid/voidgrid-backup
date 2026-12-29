@@ -177,12 +177,16 @@ func TestRunCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// VerifyPercent is a spot check, so whether the one file's contents get
-	// read is random; only the snapshot metadata check and test restore are
-	// guaranteed to run.
-	run, err := c.RunCheck(ctx, job.ID)
-	if err != nil || run.Status != catalog.RunSuccess || run.Kind != "check" || !strings.Contains(run.Summary, "test restored") {
-		t.Fatalf("check run: %+v %v", run, err)
+	run, err := c.VerifyRepository(ctx, job.RepositoryID, true)
+	if err != nil || run.Status != "ok" || run.BytesRead == 0 || !strings.Contains(run.Method, "test restored") {
+		t.Fatalf("reading all data: %+v %v", run, err)
+	}
+	snaps, err := c.Snapshots(ctx, job.ID)
+	if err != nil || len(snaps) != 1 {
+		t.Fatalf("snapshots: %+v %v", snaps, err)
+	}
+	if run, err := c.RunSnapshotCheck(ctx, job.ID, snaps[0].ID, true); err != nil || run.Status != catalog.RunSuccess || run.Bytes == 0 {
+		t.Fatalf("reading one backup: %+v %v", run, err)
 	}
 
 	runs, err := c.Catalog.ListRuns(ctx, job.ID, 10)

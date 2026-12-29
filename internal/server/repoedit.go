@@ -27,6 +27,9 @@ type RepoEdit struct {
 	SFTPPath, SFTPKeyFile, SFTPPassword, SFTPKnownHosts string
 	S3AccessKey, S3Secret                               string
 	FSPath                                              string
+	// SFTPShellPath is not a secret, so it is shown and "" clears it. nil
+	// leaves it alone.
+	SFTPShellPath *string
 	// On is who opens the repository, moves it and tests it: "" for an agent
 	// that uses it, or ServerHost for the server's own engine, for storage no
 	// agent can reach.
@@ -51,6 +54,9 @@ func (e RepoEdit) apply(cfg repocfg.Config) (repocfg.Config, error) {
 		}
 		if kh := strings.TrimSpace(e.SFTPKnownHosts); kh != "" {
 			s.KnownHosts = kh + "\n"
+		}
+		if e.SFTPShellPath != nil {
+			s.ShellPath = strings.TrimSpace(*e.SFTPShellPath)
 		}
 		out.SFTP = &s
 	case repocfg.KindS3:
@@ -82,14 +88,14 @@ func dataPath(cfg repocfg.Config) string {
 
 // holdRepository takes every in-flight key that something working on the
 // repository holds: each of its jobs (so a scheduled or manual run is refused
-// while the hold lasts), its maintenance, its measuring and its wipe. It
+// while the hold lasts), its maintenance, its measuring, its verify and its wipe. It
 // refuses when any is already taken.
 func (c *Controller) holdRepository(ctx context.Context, repoID string) (release func(), err error) {
 	jobs, err := c.Catalog.ListJobs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	keys := []string{repoMaintRunKey(repoID), repoMeasureKey(repoID), repoWipeKey(repoID)}
+	keys := []string{repoMaintRunKey(repoID), repoMeasureKey(repoID), repoWipeKey(repoID), repoVerifyKey(repoID)}
 	for _, j := range jobs {
 		if j.RepositoryID == repoID {
 			keys = append(keys, j.ID)

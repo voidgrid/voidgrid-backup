@@ -65,6 +65,9 @@ func registerRecorded[T any](kind string, open func(context.Context, *T, bool) (
 		if rec, ok := ctx.Value(recorderKey{}).(*packRecorder); ok {
 			return &recordingStorage{Storage: st, rec: rec}, nil
 		}
+		if reads, ok := ctx.Value(packReadsKey{}).(*packReads); ok {
+			return &readHashingStorage{Storage: st, reads: reads}, nil
+		}
 		return st, nil
 	})
 }
@@ -85,6 +88,67 @@ func (e *Engine) recordPacks(ctx context.Context, repoID string) context.Context
 type recordingStorage struct {
 	blob.Storage
 	rec *packRecorder
+}
+
+// packReads collects the checksums of packs that were read whole.
+type packReads struct {
+	mu   sync.Mutex
+	sums map[string]PackSum
+}
+
+type packReadsKey struct{}
+
+// in makes storage opened with the returned context collect into p.
+func (p *packReads) in(ctx context.Context) context.Context {
+	return context.WithValue(ctx, packReadsKey{}, p)
+}
+
+func (p *packReads) get(id string) (PackSum, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	s, ok := p.sums[id]
+	return s, ok
+}
+
+// readHashingStorage hashes the packs read from a storage, as they are stored:
+// before error correction, which would hide damage it can undo.
+type readHashingStorage struct {
+	blob.Storage
+	reads *packReads
+}
+
+func (s *readHashingStorage) GetBlob(ctx context.Context, id blob.ID, offset, length int64, output blob.OutputBuffer) error {
+	if !isPack(id) || offset != 0 || length >= 0 {
+		return s.Storage.GetBlob(ctx, id, offset, length, output)
+	}
+	sink := newPackSink()
+	if err := s.Storage.GetBlob(ctx, id, offset, length, teeBuffer{output, sink}); err != nil {
+		return err
+	}
+	s.reads.mu.Lock()
+	defer s.reads.mu.Unlock()
+	if s.reads.sums == nil {
+		s.reads.sums = map[string]PackSum{}
+	}
+	s.reads.sums[string(id)] = sink.sum(string(id))
+	return nil
+}
+
+// teeBuffer passes what is written to an output buffer to a sink too.
+type teeBuffer struct {
+	blob.OutputBuffer
+	sink *packSink
+}
+
+func (t teeBuffer) Write(b []byte) (int, error) {
+	n, err := t.OutputBuffer.Write(b)
+	_, _ = t.sink.Write(b[:n]) // a hash never fails
+	return n, err
+}
+
+func (t teeBuffer) Reset() {
+	t.OutputBuffer.Reset()
+	t.sink.Reset()
 }
 
 func isPack(id blob.ID) bool {

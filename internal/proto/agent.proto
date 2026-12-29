@@ -79,6 +79,17 @@ service Agent {
   rpc TakePackRecords(TakePackRecordsRequest) returns (TakePackRecordsResponse);
   rpc AckPackRecords(AckPackRecordsRequest) returns (AckPackRecordsResponse);
 
+  // Verifying packs, for an agent with "verify-checksums" in
+  // PingResponse.features. The server compares what these return with its
+  // records. Nothing in storage is changed.
+  rpc ListPacks(ListPacksRequest) returns (ListPacksResponse);
+  // The storage computes the checksums; nothing is downloaded over SFTP.
+  rpc HashPacks(HashPacksRequest) returns (HashPacksResponse);
+  // Downloads the packs, hashes them as stored and decrypts all they hold.
+  rpc ReadPacks(ReadPacksRequest) returns (ReadPacksResponse);
+  // The snapshots with data in any of the packs.
+  rpc PackUsers(PackUsersRequest) returns (PackUsersResponse);
+
   // The agent's recent log lines, kept in memory (lost when it restarts).
   rpc Logs(LogsRequest) returns (LogsResponse);
 }
@@ -604,3 +615,69 @@ message AckPackRecordsRequest {
 }
 
 message AckPackRecordsResponse {}
+
+message ListPacksRequest {
+  Repository repository = 1;
+  // Only the packs of this snapshot; "" for all.
+  string snapshot_id = 2;
+}
+
+message ListPacksResponse {
+  repeated PackInfo packs = 1;
+  // Folder listings of the snapshot that could not be read.
+  repeated string problems = 2;
+}
+
+message PackInfo {
+  string id = 1;
+  bool needed = 2;    // the repository's index has data in it
+  int64 min_size = 3; // how long it must at least be, by the index
+  bool stored = 4;
+  int64 size = 5;
+  string etag = 6;    // S3 only
+}
+
+message PackSum {
+  string id = 1;
+  int64 size = 2;
+  bytes sha256 = 3;
+  bytes md5 = 4;      // empty when the storage computed the checksum
+  bool missing = 5;
+  string problem = 6; // why it could not be read, or what in it is damaged
+}
+
+message HashPacksRequest {
+  Repository repository = 1;
+  repeated string pack_ids = 2;
+}
+
+message HashPacksResponse {
+  repeated PackSum sums = 1;
+  string unsupported = 2; // why this storage cannot do it, "" if it did
+}
+
+message ReadPacksRequest {
+  Repository repository = 1;
+  repeated string pack_ids = 2;
+}
+
+message ReadPacksResponse {
+  repeated PackSum sums = 1;
+}
+
+message PackUsersRequest {
+  Repository repository = 1;
+  repeated string pack_ids = 2;
+}
+
+message PackUsersResponse {
+  repeated PackUser users = 1;
+}
+
+message PackUser {
+  string snapshot_id = 1;
+  string host = 2;
+  string path = 3;
+  int64 start_unix = 4;
+  string example = 5; // one affected file or folder
+}
