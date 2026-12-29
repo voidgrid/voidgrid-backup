@@ -69,9 +69,9 @@ func TestLiveSFTPBackup(t *testing.T) {
 		t.Logf("cleanup: removed %d blobs under %s", len(ids), path)
 	}()
 
-	created, _, err := e.Init(ctx, r)
-	if err != nil || !created {
-		t.Fatalf("init: created=%v err=%v", created, err)
+	made, err := e.Init(ctx, r)
+	if err != nil || !made.Created {
+		t.Fatalf("init: %+v err=%v", made, err)
 	}
 
 	src := t.TempDir()

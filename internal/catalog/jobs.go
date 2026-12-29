@@ -126,6 +126,17 @@ func (c *Catalog) UpdateRepositoryConfig(ctx context.Context, id string, cfg rep
 	return c.update(ctx, `UPDATE repositories SET config = ? WHERE id = ?`, string(b), id)
 }
 
+// RecordRepositorySizes saves the chunk and pack size of a repository that has
+// none recorded. It touches nothing else in the config, so it cannot undo a
+// change made at the same time.
+func (c *Catalog) RecordRepositorySizes(ctx context.Context, id string, chunkKiB, packMiB int) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE repositories
+		SET config = json_set(config, '$.chunk_kib', ?, '$.pack_mib', ?)
+		WHERE id = ? AND json_extract(config, '$.chunk_kib') IS NULL AND json_extract(config, '$.pack_mib') IS NULL`,
+		chunkKiB, packMiB, id)
+	return err
+}
+
 // DeleteRepository removes a repository record that no job uses. The data
 // in storage is untouched.
 func (c *Catalog) DeleteRepository(ctx context.Context, id string) error {

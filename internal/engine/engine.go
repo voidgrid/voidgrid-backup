@@ -146,6 +146,9 @@ type Engine struct {
 	Overlapping func() bool
 	// connMu guards the first connection to a repository.
 	connMu sync.Mutex
+	// sizes are the chunk and pack sizes of the repositories opened, by ID.
+	sizesMu sync.Mutex
+	sizes   map[string][2]int
 
 	// The uploads and checks in progress, by the name in their context, for
 	// Progress.
@@ -266,20 +269,21 @@ func New(dir, hostname string) (*Engine, error) {
 
 // Init creates the repository if the storage is empty, or connects to the
 // one already there. For SFTP without known_hosts it trusts the host key it
-// sees and returns it so the server can pin it from then on.
-func (e *Engine) Init(ctx context.Context, r Repo) (created bool, knownHosts string, err error) {
+// sees and returns it so the server can pin it from then on. The sizes in the
+// result are the repository's own: an existing one keeps what it has.
+func (e *Engine) Init(ctx context.Context, r Repo) (res InitResult, err error) {
 	if err := r.Config.Validate(); err != nil {
-		return false, "", err
+		return res, err
 	}
 	if s := r.Config.SFTP; s != nil && s.KnownHosts == "" {
 		if s.KnownHosts, err = FetchHostKey(ctx, s.Host, s.Port); err != nil {
-			return false, "", err
+			return res, err
 		}
-		knownHosts = s.KnownHosts
+		res.KnownHosts = s.KnownHosts
 	}
 	st, err := storage(ctx, r.Config, true)
 	if err != nil {
-		return false, "", err
+		return res, err
 	}
 	defer tidy.CloseCtx(ctx, "storage", st)
 
@@ -287,24 +291,28 @@ func (e *Engine) Init(ctx context.Context, r Repo) (created bool, knownHosts str
 	if r.Config.ECC {
 		opts.BlockFormat.ECCOverheadPercent = eccOverheadPercent
 	}
+	applySizes(opts, r.Config)
 	switch err := repo.Initialize(ctx, st, opts, r.Password); {
 	case err == nil:
-		created = true
+		res.Created = true
 	case errors.Is(err, repo.ErrAlreadyInitialized):
 	default:
-		return false, "", fmt.Errorf("initialize repository: %w", err)
+		return res, fmt.Errorf("initialize repository: %w", err)
 	}
 	rep, err := e.open(ctx, r)
 	if err != nil {
-		return created, knownHosts, err
+		return res, err
 	}
 	defer tidy.CloseCtx(ctx, "repository", rep)
-	if created {
+	if res.Created {
 		if err := claimMaintenance(ctx, rep); err != nil {
-			return created, knownHosts, fmt.Errorf("set maintenance owner: %w", err)
+			return res, fmt.Errorf("set maintenance owner: %w", err)
 		}
 	}
-	return created, knownHosts, nil
+	if res.ChunkKiB, res.PackMiB, err = repoSizes(ctx, rep); err != nil {
+		return res, err
+	}
+	return res, nil
 }
 
 // Backup snapshots each path, applies retention, then runs maintenance if
@@ -741,6 +749,7 @@ func (e *Engine) openOnce(ctx context.Context, r Repo) (repo.Repository, error) 
 		return nil, fmt.Errorf("open repository: %w", err)
 	}
 	recordIdentity(dir, rep)
+	e.noteSizes(ctx, r.ID, rep)
 	return rep, nil
 }
 

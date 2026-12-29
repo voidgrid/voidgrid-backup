@@ -34,16 +34,17 @@ func (a *Agent) InitRepository(ctx context.Context, req *agentpb.InitRepositoryR
 	if err != nil {
 		return nil, err
 	}
-	created, kh, err := a.engine.Init(ctx, r)
+	res, err := a.engine.Init(ctx, r)
 	if err != nil {
-		if created {
+		if res.Created {
 			// The repository is in storage now. Aborted tells the server so: a
 			// password it generated must still reach the operator.
 			return nil, status.Errorf(codes.Aborted, "the repository was created, but then: %v", err)
 		}
 		return nil, err
 	}
-	return &agentpb.InitRepositoryResponse{Created: created, KnownHosts: kh}, nil
+	return &agentpb.InitRepositoryResponse{Created: res.Created, KnownHosts: res.KnownHosts,
+		ChunkKib: safeint.Int32(res.ChunkKiB), PackMib: safeint.Int32(res.PackMiB)}, nil
 }
 
 func (a *Agent) Backup(ctx context.Context, req *agentpb.BackupRequest) (*agentpb.BackupResponse, error) {
@@ -73,6 +74,8 @@ func (a *Agent) Backup(ctx context.Context, req *agentpb.BackupRequest) (*agentp
 	resp, err := a.runBackup(engine.WithNetworkRetry(engine.WithOp(ctx, req.GetOpId())), r, req, keep)
 	if resp != nil {
 		resp.QueuedMs = queued.Milliseconds()
+		chunk, pack := a.engine.Sizes(r.ID)
+		resp.ChunkKib, resp.PackMib = safeint.Int32(chunk), safeint.Int32(pack)
 	}
 	return resp, err
 }

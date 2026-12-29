@@ -69,11 +69,11 @@ func TestLiveSFTPMove(t *testing.T) {
 
 	oldCfg := sftpAt(root+"/before", "")
 	r := Repo{ID: "livemove", Password: "correct-horse-battery-staple", Config: oldCfg}
-	created, kh, err := e.Init(ctx, r)
-	if err != nil || !created {
-		t.Fatalf("init: created=%v err=%v", created, err)
+	made, err := e.Init(ctx, r)
+	if err != nil || !made.Created {
+		t.Fatalf("init: %+v err=%v", made, err)
 	}
-	knownHosts = kh
+	knownHosts = made.KnownHosts
 	r.Config = sftpAt(root+"/before", knownHosts)
 	if knownHosts == "" {
 		t.Fatal("init returned no host key to pin")

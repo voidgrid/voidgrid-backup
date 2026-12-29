@@ -26,6 +26,11 @@ type Config struct {
 	// ECC enables Reed-Solomon error correction (bitrot protection). It can
 	// only be chosen when the repository is created.
 	ECC bool `json:"ecc"`
+	// ChunkKiB is the average size files are split into and PackMiB the size
+	// of the files that hold the chunks on the storage. Both are chosen when
+	// the repository is created. 0 means not recorded.
+	ChunkKiB int `json:"chunk_kib,omitempty"`
+	PackMiB  int `json:"pack_mib,omitempty"`
 }
 
 // SFTP covers a Hetzner Storage Box (port 23) or any SFTP server.
@@ -93,7 +98,7 @@ func (c Config) Validate() error {
 	default:
 		return fmt.Errorf("unknown repository kind %q", c.Kind)
 	}
-	return nil
+	return c.validateSizes()
 }
 
 // Redacted returns a copy without secrets, for display and the JSON API.
@@ -201,8 +206,10 @@ func (c Config) ForServer() (Config, error) {
 
 // Fingerprint changes whenever the storage settings change, so agents can
 // drop a stale local connection. It ignores the server-only path and the
-// per-agent key table (an agent fingerprints the config it was sent).
+// per-agent key table (an agent fingerprints the config it was sent), and the
+// sizes, which are facts about the repository and not how to reach it.
 func (c Config) Fingerprint() string {
+	c.ChunkKiB, c.PackMiB = 0, 0
 	b, _ := json.Marshal(c.ForAgent(""))
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:6])

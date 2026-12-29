@@ -19,6 +19,7 @@
       <span class="fold-name">{{.Name}}</span>
       <span class="tag muted">{{.Config.Kind}}</span>
       {{if .Config.ECC}}<span class="tag ok" title="Reed-Solomon error correction (bitrot protection)">ECC</span>{{end}}
+      {{with .Config.SizesText}}<span class="tag muted" title="Chosen when the repository was created">{{.}}</span>{{end}}
       {{if .InitializedAt.IsZero}}<span class="tag warn">not initialized</span>{{end}}
       {{if .Wiping}}<span class="tag running">wiping…</span>{{end}}
       {{if and (not .InitializedAt.IsZero) (not .Wiping)}}<a class="repo-edit" href="/repositories/{{.ID}}/edit">Edit…</a>{{end}}
@@ -147,6 +148,13 @@
       </label>
       <label>Repository password <input name="password" type="password" autocomplete="new-password" placeholder="leave blank to generate one"></label>
       <label class="check wide"><input type="checkbox" name="ecc" {{if .Form.Get "ecc"}}checked{{end}}> Reed-Solomon error correction (bitrot protection, ~2% overhead; can't be added later)</label>
+      <label>Chunk size (can't be changed later)
+        <select name="chunk_kib">{{$chunk := .Form.Get "chunk_kib"}}{{range .ChunkSizes}}<option value="{{.Value}}" {{if eq .Value $chunk}}selected{{else if and (not $chunk) .Default}}selected{{end}}>{{.Name}}{{if .Default}} (default){{end}}</option>{{end}}</select>
+      </label>
+      <label>Pack size (can't be changed later)
+        <select name="pack_mib">{{$pack := .Form.Get "pack_mib"}}{{range .PackSizes}}<option value="{{.Value}}" {{if eq .Value $pack}}selected{{else if and (not $pack) .Default}}selected{{end}}>{{.Name}}{{if .Default}} (default){{end}}</option>{{end}}</select>
+      </label>
+      <p class="hint wide">Files are split into chunks, so that identical pieces are stored once, and chunks are stored together in packs. The defaults suit most repositories. Chunks of 1 or 2 MiB may save space in a small repository of VM disks or databases; packs of 40 or 60 MiB mean fewer files on the storage for a repository of several TB. A repository that already exists at the location keeps its own sizes.</p>
 
       <fieldset>
         <legend>SFTP</legend>

@@ -30,7 +30,7 @@ func TestCacheIsOnByDefaultAndLivesWithTheConnection(t *testing.T) {
 	ctx := context.Background()
 	e := newEngine(t, "host-a")
 	r := cacheRepo(t)
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	got, err := repo.GetCachingOptions(ctx, filepath.Join(connDir(e, r), "repository.config"))
@@ -59,7 +59,7 @@ func TestCacheSettingsApplyAndFollowChanges(t *testing.T) {
 		t.Fatalf("SetCache did not create the base directory: %v", err)
 	}
 	r := cacheRepo(t)
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(connDir(e, r), "repository.config")
@@ -115,7 +115,7 @@ func TestCacheCoversAConnectionMadeWithoutOne(t *testing.T) {
 	if err := e.SetCache(CacheConfig{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(connDir(e, r), "repository.config")
@@ -141,7 +141,7 @@ func TestBackupRecordsEveryPhase(t *testing.T) {
 	writeFile(t, filepath.Join(src, "a.txt"), "one")
 	e := newEngine(t, "host-a")
 	r := cacheRepo(t)
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.Backup(ctx, r, []string{src}, nil, keepOne)

@@ -53,7 +53,7 @@ func TestLiveVMBackup(t *testing.T) {
 	e := newEngine(t, "live")
 	r := Repo{ID: "live", Password: "pw", Config: repocfg.Config{
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")}}}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	// Quiesce is requested but there is no guest agent: must fall back.

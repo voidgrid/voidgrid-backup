@@ -35,20 +35,21 @@ func (c *Controller) initFromServer(ctx context.Context, r catalog.Repository, g
 	}
 	ictx, cancel := context.WithTimeout(ctx, initTimeout)
 	defer cancel()
-	created, knownHosts, err := c.Engine.Init(ictx, er)
+	res, err := c.Engine.Init(ictx, er)
 	if err != nil {
 		if derr := c.Catalog.DeleteRepository(ctx, r.ID); derr != nil {
 			slog.Warn("remove failed repository record", "repo", r.ID, "err", derr)
 		}
 		err = fmt.Errorf("initialize on the server: %w", err)
-		if created {
+		if res.Created {
 			return catalog.Repository{}, generated, err // it is in storage: the password must not be lost
 		}
 		return catalog.Repository{}, "", err
 	}
-	if knownHosts != "" && r.Config.SFTP != nil {
-		r.Config.SFTP.KnownHosts = knownHosts
+	if res.KnownHosts != "" && r.Config.SFTP != nil {
+		r.Config.SFTP.KnownHosts = res.KnownHosts
 	}
+	r.Config.ChunkKiB, r.Config.PackMiB = res.ChunkKiB, res.PackMiB
 	// The repository exists in storage now: a generated password goes back with
 	// any later error, since nothing else has it.
 	r.InitializedAt = time.Now()

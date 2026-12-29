@@ -20,7 +20,7 @@ func removeFixture(t *testing.T) (*Engine, Repo, string, string) {
 	e := newEngine(t, "host-a")
 	r := Repo{ID: "r1", Password: "pw", Config: repocfg.Config{
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: repoDir}}}
-	if _, _, err := e.Init(context.Background(), r); err != nil {
+	if _, err := e.Init(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	return e, r, src, repoDir
@@ -86,8 +86,8 @@ func TestWipe(t *testing.T) {
 		t.Fatalf("a second wipe must refuse, got %v", err)
 	}
 	// The location can host a new repository afterwards.
-	if created, _, err := e.Init(ctx, r); err != nil || !created {
-		t.Fatalf("re-init after wipe: created=%v err=%v", created, err)
+	if res, err := e.Init(ctx, r); err != nil || !res.Created {
+		t.Fatalf("re-init after wipe: created=%v err=%v", res.Created, err)
 	}
 }
 

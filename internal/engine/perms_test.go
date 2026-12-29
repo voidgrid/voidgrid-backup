@@ -14,7 +14,7 @@ func permsRepo(t *testing.T, e *Engine) Repo {
 	t.Helper()
 	r := Repo{ID: "r", Password: "pw", Config: repocfg.Config{
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")}}}
-	if _, _, err := e.Init(context.Background(), r); err != nil {
+	if _, err := e.Init(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	return r

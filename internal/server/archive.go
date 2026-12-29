@@ -23,6 +23,7 @@ var ErrArchived = errors.New("this stack is archived; unarchive it first")
 const (
 	archiveFeature     = "archive"
 	verifyPacksFeature = "verify-packs"
+	repoSizesFeature   = "repo-sizes"
 )
 
 // Archive backs a stack job's stack up a last time, pins the snapshot and marks the job archived with its schedule off. The
@@ -70,6 +71,7 @@ func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, er
 			return err
 		}
 		c.recordSnapshots(context.WithoutCancel(rctx), job, resp.GetResults())
+		c.recordRepoSizes(context.WithoutCancel(rctx), repo, resp)
 		// From here the stack is stopped; a failure starts it again.
 		defer func() {
 			if err != nil {

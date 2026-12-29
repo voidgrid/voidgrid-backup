@@ -131,7 +131,11 @@ type InitRepositoryResponse struct {
 	// False when the storage already held a repository (the agent connected to it).
 	Created bool `protobuf:"varint,1,opt,name=created,proto3" json:"created,omitempty"`
 	// SFTP only: the host key trusted on first use, in known_hosts format.
-	KnownHosts    string `protobuf:"bytes,2,opt,name=known_hosts,json=knownHosts,proto3" json:"known_hosts,omitempty"`
+	KnownHosts string `protobuf:"bytes,2,opt,name=known_hosts,json=knownHosts,proto3" json:"known_hosts,omitempty"`
+	// The repository's own chunk and pack size, whatever was asked for. 0 when it
+	// is unusual, and from an agent that predates these fields.
+	ChunkKib      int32 `protobuf:"varint,3,opt,name=chunk_kib,json=chunkKib,proto3" json:"chunk_kib,omitempty"`
+	PackMib       int32 `protobuf:"varint,4,opt,name=pack_mib,json=packMib,proto3" json:"pack_mib,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,6 +182,20 @@ func (x *InitRepositoryResponse) GetKnownHosts() string {
 		return x.KnownHosts
 	}
 	return ""
+}
+
+func (x *InitRepositoryResponse) GetChunkKib() int32 {
+	if x != nil {
+		return x.ChunkKib
+	}
+	return 0
+}
+
+func (x *InitRepositoryResponse) GetPackMib() int32 {
+	if x != nil {
+		return x.PackMib
+	}
+	return 0
 }
 
 type Retention struct {
@@ -651,8 +669,11 @@ type BackupResponse struct {
 	QueuedMs int64 `protobuf:"varint,2,opt,name=queued_ms,json=queuedMs,proto3" json:"queued_ms,omitempty"`
 	// Containers a leave_stopped backup stopped and left stopped.
 	StoppedContainers []string `protobuf:"bytes,3,rep,name=stopped_containers,json=stoppedContainers,proto3" json:"stopped_containers,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The repository's own chunk and pack size, as in InitRepositoryResponse.
+	ChunkKib      int32 `protobuf:"varint,4,opt,name=chunk_kib,json=chunkKib,proto3" json:"chunk_kib,omitempty"`
+	PackMib       int32 `protobuf:"varint,5,opt,name=pack_mib,json=packMib,proto3" json:"pack_mib,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BackupResponse) Reset() {
@@ -704,6 +725,20 @@ func (x *BackupResponse) GetStoppedContainers() []string {
 		return x.StoppedContainers
 	}
 	return nil
+}
+
+func (x *BackupResponse) GetChunkKib() int32 {
+	if x != nil {
+		return x.ChunkKib
+	}
+	return 0
+}
+
+func (x *BackupResponse) GetPackMib() int32 {
+	if x != nil {
+		return x.PackMib
+	}
+	return 0
 }
 
 type ListSnapshotsRequest struct {
@@ -4104,11 +4139,13 @@ const file_agent_proto_rawDesc = "" +
 	"\x15InitRepositoryRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
-	"repository\"S\n" +
+	"repository\"\x8b\x01\n" +
 	"\x16InitRepositoryResponse\x12\x18\n" +
 	"\acreated\x18\x01 \x01(\bR\acreated\x12\x1f\n" +
 	"\vknown_hosts\x18\x02 \x01(\tR\n" +
-	"knownHosts\"\xd1\x01\n" +
+	"knownHosts\x12\x1b\n" +
+	"\tchunk_kib\x18\x03 \x01(\x05R\bchunkKib\x12\x19\n" +
+	"\bpack_mib\x18\x04 \x01(\x05R\apackMib\"\xd1\x01\n" +
 	"\tRetention\x12\x1f\n" +
 	"\vkeep_latest\x18\x01 \x01(\x05R\n" +
 	"keepLatest\x12\x1f\n" +
@@ -4166,11 +4203,13 @@ const file_agent_proto_rawDesc = "" +
 	"\x0emaintenance_ms\x18\x06 \x01(\x03R\rmaintenanceMs\x12\x17\n" +
 	"\asave_ms\x18\a \x01(\x03R\x06saveMs\x12\x19\n" +
 	"\bflush_ms\x18\b \x01(\x03R\aflushMs\x12\x19\n" +
-	"\bclose_ms\x18\t \x01(\x03R\acloseMs\"\x9b\x01\n" +
+	"\bclose_ms\x18\t \x01(\x03R\acloseMs\"\xd3\x01\n" +
 	"\x0eBackupResponse\x12=\n" +
 	"\aresults\x18\x01 \x03(\v2#.voidgridbackup.agent.v1.PathResultR\aresults\x12\x1b\n" +
 	"\tqueued_ms\x18\x02 \x01(\x03R\bqueuedMs\x12-\n" +
-	"\x12stopped_containers\x18\x03 \x03(\tR\x11stoppedContainers\"q\n" +
+	"\x12stopped_containers\x18\x03 \x03(\tR\x11stoppedContainers\x12\x1b\n" +
+	"\tchunk_kib\x18\x04 \x01(\x05R\bchunkKib\x12\x19\n" +
+	"\bpack_mib\x18\x05 \x01(\x05R\apackMib\"q\n" +
 	"\x14ListSnapshotsRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +

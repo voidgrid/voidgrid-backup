@@ -93,6 +93,10 @@ message InitRepositoryResponse {
   bool created = 1;
   // SFTP only: the host key trusted on first use, in known_hosts format.
   string known_hosts = 2;
+  // The repository's own chunk and pack size, whatever was asked for. 0 when it
+  // is unusual, and from an agent that predates these fields.
+  int32 chunk_kib = 3;
+  int32 pack_mib = 4;
 }
 
 message Retention {
@@ -167,6 +171,9 @@ message BackupResponse {
   int64 queued_ms = 2;
   // Containers a leave_stopped backup stopped and left stopped.
   repeated string stopped_containers = 3;
+  // The repository's own chunk and pack size, as in InitRepositoryResponse.
+  int32 chunk_kib = 4;
+  int32 pack_mib = 5;
 }
 
 message ListSnapshotsRequest {

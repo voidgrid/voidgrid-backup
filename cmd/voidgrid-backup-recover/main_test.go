@@ -35,7 +35,7 @@ func seedRepo(t *testing.T) (repoDir, configPath, passwordFile, snapshotID strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.Backup(ctx, r, []string{src}, nil, engine.Retention{Latest: 1})
@@ -202,7 +202,7 @@ func TestListOverSFTPWithoutKnownHosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.Init(context.Background(), engine.Repo{ID: "r", Password: "pw", Config: cfg}); err != nil {
+	if _, err := e.Init(context.Background(), engine.Repo{ID: "r", Password: "pw", Config: cfg}); err != nil {
 		t.Fatal(err)
 	}
 	pw := filepath.Join(t.TempDir(), "pw")

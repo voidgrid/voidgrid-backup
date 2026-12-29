@@ -28,7 +28,7 @@ func checkFixture(t *testing.T, ecc bool) (*Engine, Repo, string, string) {
 	e := newEngine(t, "host-a")
 	r := Repo{ID: "r", Password: "pw", Config: repocfg.Config{Kind: repocfg.KindFilesystem, ECC: ecc,
 		Filesystem: &repocfg.Filesystem{Path: repoDir}}}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.Backup(ctx, r, []string{src}, nil, keepOne)

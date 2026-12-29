@@ -83,12 +83,12 @@ func TestLiveS3Suite(t *testing.T) {
 	e := newEngine(t, "live-s3-host")
 
 	// Create it, then connect to what is already there.
-	created, _, err := e.Init(ctx, r)
-	if err != nil || !created {
-		t.Fatalf("init: created=%v err=%v", created, err)
+	made, err := e.Init(ctx, r)
+	if err != nil || !made.Created {
+		t.Fatalf("init: %+v err=%v", made, err)
 	}
-	if created, _, err := e.Init(ctx, r); err != nil || created {
-		t.Fatalf("a second init must connect, not create: created=%v err=%v", created, err)
+	if res, err := e.Init(ctx, r); err != nil || res.Created {
+		t.Fatalf("a second init must connect, not create: %+v err=%v", res, err)
 	}
 
 	// A wrong secret key is refused and nothing is written with it.

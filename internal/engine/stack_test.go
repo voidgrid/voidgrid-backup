@@ -65,7 +65,7 @@ func newStackFixture(t *testing.T) *stackFixture {
 	f.e = newEngine(t, "host-a")
 	f.r = Repo{ID: "r", Password: "pw", Config: repocfg.Config{
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")}}}
-	if _, _, err := f.e.Init(context.Background(), f.r); err != nil {
+	if _, err := f.e.Init(context.Background(), f.r); err != nil {
 		t.Fatal(err)
 	}
 	return f

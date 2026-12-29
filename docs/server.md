@@ -384,6 +384,27 @@ the agent that runs Kopia's compaction and garbage collection.
   needs and why.
 - **Reed-Solomon error correction** (bitrot protection) costs about 2% space
   and can only be chosen when the repository is created.
+- **Chunk size** and **pack size** can only be chosen when the repository is
+  created. The defaults suit most repositories.
+
+  | Size | What it is | Default | Choices |
+  | --- | --- | --- | --- |
+  | Chunk | The average piece a file is split into. Identical chunks are stored once. | 4 MiB | 512 KiB, 1, 2, 4, 8 MiB |
+  | Pack | The file on the storage that holds many chunks. | 20 MiB | 20, 40, 60 MiB |
+
+  Smaller chunks can find more duplicates, but there are more of them to keep
+  track of: 1 TB is about 250,000 chunks at 4 MiB and a million at 1 MiB. 1 or
+  2 MiB may save space in a small repository of VM disks or databases. Larger
+  packs mean fewer files on the storage, which helps a repository of several
+  TB. They did not upload faster to a Hetzner Storage Box, and maintenance
+  rewrites packs that are mostly empty, so small daily backups cause more
+  rewriting with large packs.
+
+  If the location already holds a repository, it keeps its own sizes and the
+  page says so. A repository added before these settings existed shows its
+  sizes after its next backup by an up-to-date agent, which reads them from the
+  repository. An agent older than this setting can only create repositories
+  with the default sizes.
 
 #### Using a repository from another agent
 

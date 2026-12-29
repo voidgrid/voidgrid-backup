@@ -86,11 +86,11 @@ func TestMoveSFTPRepository(t *testing.T) {
 	e := newEngine(t, "host-a")
 	r := Repo{ID: "box", Password: "pw", Config: repocfg.Config{Kind: repocfg.KindSFTP,
 		SFTP: &repocfg.SFTP{Host: "127.0.0.1", Port: port, User: "u", Path: filepath.Join(base, "old"), KeyFile: keyFile}}}
-	_, kh, err := e.Init(ctx, r)
+	made, err := e.Init(ctx, r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Config.SFTP.KnownHosts = kh
+	r.Config.SFTP.KnownHosts = made.KnownHosts
 	src := t.TempDir()
 	writeFile(t, filepath.Join(src, "f.txt"), "over sftp")
 	if res, err := e.Backup(ctx, r, []string{src}, nil, keepOne); err != nil || res[0].Err != nil {

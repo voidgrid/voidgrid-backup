@@ -95,7 +95,7 @@ func TestCacheOfAnotherRepositoryIsNotAdopted(t *testing.T) {
 
 	otherDir := filepath.Join(filepath.Dir(oldDir), "other")
 	other := Repo{ID: r.ID, Password: r.Password, Config: fsConfig(otherDir)}
-	if _, _, err := e.Init(ctx, Repo{ID: "elsewhere", Password: r.Password, Config: fsConfig(otherDir)}); err != nil {
+	if _, err := e.Init(ctx, Repo{ID: "elsewhere", Password: r.Password, Config: fsConfig(otherDir)}); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := e.Backup(ctx, other, []string{src}, nil, keepOne); err != nil || res[0].Err != nil {

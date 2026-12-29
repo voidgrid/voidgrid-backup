@@ -423,6 +423,22 @@ type repositoriesPage struct {
 	// ServerEngine: the server has its own engine, so it can create a repository.
 	ServerEngine bool
 	SFTPCap      SFTPCap // the limit on simultaneous connections to one SFTP host
+	// ChunkSizes and PackSizes are the choices for a new repository.
+	ChunkSizes, PackSizes []sizeChoice
+}
+
+// sizeChoice is one option of a size dropdown.
+type sizeChoice struct {
+	Value, Name string
+	Default     bool
+}
+
+func sizeChoices(sizes []int, def int, name func(int) string) []sizeChoice {
+	var out []sizeChoice
+	for _, n := range sizes {
+		out = append(out, sizeChoice{Value: strconv.Itoa(n), Name: name(n), Default: n == def})
+	}
+	return out
 }
 
 func (u *ui) repositories(w http.ResponseWriter, r *http.Request) {
@@ -433,6 +449,8 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 	ctx := r.Context()
 	p.ServerEngine = u.c.Engine != nil
 	p.SFTPCap = u.c.SFTPCap(ctx)
+	p.ChunkSizes = sizeChoices(repocfg.ChunkSizes, repocfg.DefaultChunkKiB, repocfg.ChunkName)
+	p.PackSizes = sizeChoices(repocfg.PackSizes, repocfg.DefaultPackMiB, func(n int) string { return strconv.Itoa(n) + " MiB" })
 	repos, err := u.c.Catalog.ListRepositories(ctx)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -493,7 +511,8 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 		return
 	}
 	if p.Form == nil {
-		p.Form = url.Values{"kind": {repocfg.KindSFTP}, "sftp_port": {"23"}, "ecc": {"on"}}
+		p.Form = url.Values{"kind": {repocfg.KindSFTP}, "sftp_port": {"23"}, "ecc": {"on"},
+			"chunk_kib": {strconv.Itoa(repocfg.DefaultChunkKiB)}, "pack_mib": {strconv.Itoa(repocfg.DefaultPackMiB)}}
 	}
 	u.render(w, code, "repositories", p)
 }
@@ -555,6 +574,13 @@ func (u *ui) addRepository(w http.ResponseWriter, r *http.Request) {
 	if f.Get("agent") == ServerHost {
 		note = " The server created it and maintains it. No agent is assigned yet: assign one under Manage, Assign an agent, before adding a job."
 	}
+	if want := cfg.WithDefaultSizes(); created.Config.ChunkKiB != want.ChunkKiB || created.Config.PackMiB != want.PackMiB {
+		note += " There was already a repository at that location, so it keeps the sizes it was created with"
+		if has := created.Config.SizesText(); has != "" {
+			note += ": " + has
+		}
+		note += "."
+	}
 	if generated == "" {
 		redirectNotice(w, r, "/repositories", "Created repository "+created.Name+"."+note)
 		return
@@ -566,6 +592,20 @@ func (u *ui) addRepository(w http.ResponseWriter, r *http.Request) {
 
 func repoConfigFromForm(f url.Values) (repocfg.Config, error) {
 	cfg := repocfg.Config{Kind: f.Get("kind"), ECC: f.Get("ecc") != ""}
+	for _, s := range []struct {
+		field, what string
+		to          *int
+	}{{"chunk_kib", "chunk size", &cfg.ChunkKiB}, {"pack_mib", "pack size", &cfg.PackMiB}} {
+		v := strings.TrimSpace(f.Get(s.field))
+		if v == "" {
+			continue // the default
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return cfg, errors.New("the " + s.what + " must be a number")
+		}
+		*s.to = n
+	}
 	switch cfg.Kind {
 	case repocfg.KindSFTP:
 		port, err := strconv.Atoi(strings.TrimSpace(f.Get("sftp_port")))

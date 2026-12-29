@@ -94,7 +94,11 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 	if name == "" {
 		return catalog.Repository{}, "", errors.New("name is required")
 	}
+	cfg = cfg.WithDefaultSizes()
 	if err := cfg.Validate(); err != nil {
+		return catalog.Repository{}, "", err
+	}
+	if err := cfg.ValidateNewSizes(); err != nil {
 		return catalog.Repository{}, "", err
 	}
 	if err := c.checkLocationFree(ctx, cfg, ""); err != nil {
@@ -114,6 +118,11 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 		}
 	} else if agent, err = c.Catalog.Agent(ctx, agentID); err != nil {
 		return catalog.Repository{}, "", fmt.Errorf("agent: %w", err)
+	} else if !cfg.DefaultSizes() {
+		// An older agent would ignore the sizes and create it with the defaults.
+		if err := c.requireFeature(ctx, agent, repoSizesFeature, "create a repository with these chunk and pack sizes"); err != nil {
+			return catalog.Repository{}, "", err
+		}
 	}
 	generated := ""
 	if password == "" {
@@ -151,6 +160,12 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 	}
 	if resp.GetKnownHosts() != "" && r.Config.SFTP != nil {
 		r.Config.SFTP.KnownHosts = resp.GetKnownHosts()
+	}
+	// The repository's own sizes, which differ from the chosen ones when it
+	// already existed. An older agent does not report them; what it creates has
+	// the defaults, which is all it can have been asked for.
+	if chunk, pack := int(resp.GetChunkKib()), int(resp.GetPackMib()); chunk != 0 || pack != 0 || !resp.GetCreated() {
+		r.Config.ChunkKiB, r.Config.PackMiB = chunk, pack
 	}
 	// From here on the repository exists in storage. Whatever fails next, a
 	// generated password goes back with the error: it is the only key to what
@@ -427,6 +442,7 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 		run.Queued = time.Duration(resp.GetQueuedMs()) * time.Millisecond
 		summarizeBackup(&run, resp.GetResults())
 		c.recordSnapshots(context.WithoutCancel(ctx), job, resp.GetResults())
+		c.recordRepoSizes(context.WithoutCancel(ctx), repo, resp)
 	}
 	if ferr := c.finishRun(ctx, run); ferr != nil {
 		slog.Error("record run", "job", job.Name, "err", ferr)
@@ -434,6 +450,18 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 	slog.Info("backup finished", "job", job.Name, "status", run.Status, "summary", run.Summary, "err", run.Error)
 	c.notifyOnFailure(context.WithoutCancel(ctx), job.Name, run)
 	return run, nil
+}
+
+// recordRepoSizes saves the sizes the agent read from a repository that was
+// added before they were recorded.
+func (c *Controller) recordRepoSizes(ctx context.Context, repo catalog.Repository, resp *agentpb.BackupResponse) {
+	chunk, pack := int(resp.GetChunkKib()), int(resp.GetPackMib())
+	if repo.Config.ChunkKiB != 0 || repo.Config.PackMiB != 0 || chunk == 0 || pack == 0 {
+		return
+	}
+	if err := c.Catalog.RecordRepositorySizes(ctx, repo.ID, chunk, pack); err != nil {
+		slog.Error("record the repository's chunk and pack size", "repo", repo.Name, "err", err)
+	}
 }
 
 // notifyOnFailure sends run through whatever notification channels are

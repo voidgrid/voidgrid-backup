@@ -57,11 +57,11 @@ func TestFilesystemRoundTrip(t *testing.T) {
 		Kind: repocfg.KindFilesystem, ECC: true,
 		Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")},
 	}}
-	if created, _, err := e.Init(ctx, r); err != nil || !created {
-		t.Fatalf("Init: created=%v err=%v", created, err)
+	if res, err := e.Init(ctx, r); err != nil || !res.Created {
+		t.Fatalf("Init: created=%v err=%v", res.Created, err)
 	}
-	if created, _, err := e.Init(ctx, r); err != nil || created {
-		t.Fatalf("second Init: created=%v err=%v", created, err)
+	if res, err := e.Init(ctx, r); err != nil || res.Created {
+		t.Fatalf("second Init: created=%v err=%v", res.Created, err)
 	}
 
 	res, err := e.Backup(ctx, r, []string{src}, []string{"*.log"}, keepOne)
@@ -156,7 +156,7 @@ func TestMaintenanceOwner(t *testing.T) {
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")},
 	}}
 	creator := newEngine(t, "host-a")
-	if _, _, err := creator.Init(ctx, r); err != nil {
+	if _, err := creator.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := creator.open(ctx, r)
@@ -190,7 +190,7 @@ func TestExcludesOwnCache(t *testing.T) {
 	r := Repo{ID: "r", Password: "pw", Config: repocfg.Config{
 		Kind: repocfg.KindFilesystem, Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")},
 	}}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.Backup(ctx, r, []string{src}, nil, keepOne)
@@ -214,11 +214,11 @@ func TestSFTPRoundTrip(t *testing.T) {
 		Kind: repocfg.KindSFTP, ECC: true,
 		SFTP: &repocfg.SFTP{Host: "127.0.0.1", Port: port, User: "u", Path: t.TempDir(), KeyFile: keyFile},
 	}}
-	created, kh, err := e.Init(ctx, r)
-	if err != nil || !created || kh == "" {
-		t.Fatalf("Init over sftp: created=%v knownHosts=%q err=%v", created, kh, err)
+	made, err := e.Init(ctx, r)
+	if err != nil || !made.Created || made.KnownHosts == "" {
+		t.Fatalf("Init over sftp: %+v err=%v", made, err)
 	}
-	r.Config.SFTP.KnownHosts = kh // the server pins what the agent saw
+	r.Config.SFTP.KnownHosts = made.KnownHosts // the server pins what the agent saw
 
 	res, err := e.Backup(ctx, r, []string{src}, nil, keepOne)
 	if err != nil || res[0].Err != nil {

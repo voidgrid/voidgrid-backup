@@ -18,7 +18,7 @@ func TestRepoStatsFilesystem(t *testing.T) {
 		Kind:       repocfg.KindFilesystem,
 		Filesystem: &repocfg.Filesystem{Path: filepath.Join(t.TempDir(), "repo")},
 	}}
-	if _, _, err := e.Init(ctx, r); err != nil {
+	if _, err := e.Init(ctx, r); err != nil {
 		t.Fatal(err)
 	}
 	before, err := e.RepoStats(ctx, r)
