@@ -35,7 +35,7 @@ func (a *Agent) ListPacks(ctx context.Context, req *agentpb.ListPacksRequest) (*
 	resp := &agentpb.ListPacksResponse{Problems: problems, Packs: make([]*agentpb.PackInfo, 0, len(packs))}
 	for _, p := range packs {
 		resp.Packs = append(resp.Packs, &agentpb.PackInfo{Id: p.ID, Needed: p.Needed, MinSize: p.MinSize,
-			Stored: p.Stored, Size: p.Size, Etag: p.ETag})
+			Stored: p.Stored, Size: p.Size, Etag: p.ETag, StorageClass: p.Class})
 	}
 	return resp, nil
 }

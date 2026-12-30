@@ -87,7 +87,7 @@ func (e *Engine) BackupStack(ctx context.Context, r Repo, dk *docker.Client, spe
 	res := e.backupStack(ctx, rep, dk, spec, keep)
 	res.Timings.Open = opened
 	t0 = time.Now()
-	err = e.maintain(ctx, rep)
+	err = e.maintain(ctx, rep, r.Config)
 	res.Timings.Maintenance = time.Since(t0)
 	if err != nil {
 		res.Warnings = append(res.Warnings, "repository maintenance: "+err.Error())

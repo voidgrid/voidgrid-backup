@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/voidgrid/voidgrid-backup/internal/catalog"
+	"github.com/voidgrid/voidgrid-backup/internal/costs"
 	"github.com/voidgrid/voidgrid-backup/internal/guard"
 	"github.com/voidgrid/voidgrid-backup/internal/proto/agentpb"
 	"github.com/voidgrid/voidgrid-backup/internal/repocfg"
@@ -418,6 +419,7 @@ type repoRow struct {
 	Checksums   int             // packs whose checksums are recorded
 	Verify      repoVerify
 	Cost        repoCost
+	Class       string // the storage class of its data, "" for Standard
 }
 
 // assignedAgent is an agent that may use a repository.
@@ -440,6 +442,7 @@ type repositoriesPage struct {
 	SFTPCap      SFTPCap // the limit on simultaneous connections to one SFTP host
 	// ChunkSizes and PackSizes are the choices for a new repository.
 	ChunkSizes, PackSizes []sizeChoice
+	Providers             []costs.Shipped // whose storage classes the form knows
 }
 
 // sizeChoice is one option of a size dropdown.
@@ -463,6 +466,7 @@ func (u *ui) repositories(w http.ResponseWriter, r *http.Request) {
 func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int, p repositoriesPage) {
 	ctx := r.Context()
 	p.ServerEngine = u.c.Engine != nil
+	p.Providers = costs.AllShipped()
 	p.SFTPCap = u.c.SFTPCap(ctx)
 	p.ChunkSizes = sizeChoices(repocfg.ChunkSizes, repocfg.DefaultChunkKiB, repocfg.ChunkName)
 	p.PackSizes = sizeChoices(repocfg.PackSizes, repocfg.DefaultPackMiB, func(n int) string { return strconv.Itoa(n) + " MiB" })
@@ -482,7 +486,7 @@ func (u *ui) renderRepositories(w http.ResponseWriter, r *http.Request, code int
 		return
 	}
 	for _, rp := range repos {
-		row := repoRow{Repository: rp, Location: rp.Config.Location(), ServerOK: u.c.ServerCanOpen(rp) == nil}
+		row := repoRow{Repository: rp, Location: rp.Config.Location(), Class: classLabel(rp.Config), ServerOK: u.c.ServerCanOpen(rp) == nil}
 		if st, ok, _ := u.c.RepoStats(ctx, rp.ID); ok {
 			row.Stats = &st
 		}
@@ -601,6 +605,13 @@ func (u *ui) addRepository(w http.ResponseWriter, r *http.Request) {
 		}
 		note += "."
 	}
+	if has := created.Config; has.DataClass() != cfg.DataClass() {
+		name := classLabel(has)
+		if name == "" {
+			name = "Standard"
+		}
+		note += " There was already a repository at that location, so its data stays in the storage class it was created with: " + name + "."
+	}
 	if generated == "" {
 		redirectNotice(w, r, "/repositories", "Created repository "+created.Name+"."+note)
 		return
@@ -654,6 +665,13 @@ func repoConfigFromForm(f url.Values) (repocfg.Config, error) {
 			SecretAccessKey: f.Get("s3_secret"),
 			Insecure:        f.Get("s3_insecure") != "",
 		}
+		class := f.Get("s3_class")
+		if class == "other" {
+			if class = strings.TrimSpace(f.Get("s3_class_other")); class == "" {
+				return cfg, errors.New("enter the name of the storage class, or choose Standard")
+			}
+		}
+		cfg = cfg.WithDataClass(class)
 	case repocfg.KindFilesystem:
 		cfg.Filesystem = &repocfg.Filesystem{Path: strings.TrimSpace(f.Get("fs_path")), ServerPath: strings.TrimSpace(f.Get("fs_server_path"))}
 	}
@@ -835,6 +853,7 @@ type jobPage struct {
 	AgentDown, ServerOK bool
 	RepoVerifying       bool // its repository is being verified
 	Targets             targetsView
+	Class, Early        string // of its repository; Early warns about deleting too soon
 }
 
 func (u *ui) job(w http.ResponseWriter, r *http.Request) {
@@ -866,6 +885,7 @@ func (u *ui) job(w http.ResponseWriter, r *http.Request) {
 	}
 	if rp, rerr := u.c.Catalog.Repository(ctx, j.RepositoryID); rerr == nil {
 		p.ServerOK = u.c.ServerCanOpen(rp) == nil
+		p.Class, p.Early = classLabel(rp.Config), earlyDeletion(j.Keep, rp.Config, p.Pricing.Account.Prices)
 	}
 	// A job whose list has never been checked against the repository (every
 	// job from before the list was kept here) gets one background refresh.

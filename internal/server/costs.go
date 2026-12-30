@@ -49,7 +49,9 @@ func (c *Controller) collectTraffic(ctx context.Context, a catalog.Agent, cl age
 	}
 	for _, m := range resp.GetMonths() {
 		c.saveTraffic(ctx, m.GetRepositoryId(), m.GetMonth(), a.ID, resp.GetEpoch(),
-			costs.Usage{Down: m.GetDown(), Writes: m.GetWrites(), Reads: m.GetReads()})
+			costs.Traffic{
+				Usage: costs.Usage{Down: m.GetDown(), Writes: m.GetWrites(), Reads: m.GetReads()},
+				Packs: costs.Usage{Down: m.GetPackDown(), Writes: m.GetPackWrites(), Reads: m.GetPackReads()}})
 	}
 	c.countingSince(ctx)
 }
@@ -60,13 +62,15 @@ func (c *Controller) collectOwnTraffic(ctx context.Context) {
 		return
 	}
 	for _, m := range c.Engine.Traffic() {
-		c.saveTraffic(ctx, m.RepoID, m.Month, ServerHost, serverEpoch, costs.Usage{Down: m.Down, Writes: m.Writes, Reads: m.Reads})
+		c.saveTraffic(ctx, m.RepoID, m.Month, ServerHost, serverEpoch, costs.Traffic{
+			Usage: costs.Usage{Down: m.Down, Writes: m.Writes, Reads: m.Reads},
+			Packs: costs.Usage{Down: m.PackDown, Writes: m.PackWrites, Reads: m.PackReads}})
 	}
 	c.countingSince(ctx)
 }
 
-func (c *Controller) saveTraffic(ctx context.Context, repoID, month, source, epoch string, u costs.Usage) {
-	if !trafficMonth.MatchString(month) || u.Down < 0 || u.Writes < 0 || u.Reads < 0 {
+func (c *Controller) saveTraffic(ctx context.Context, repoID, month, source, epoch string, u costs.Traffic) {
+	if !trafficMonth.MatchString(month) || min(u.Down, u.Writes, u.Reads, u.Packs.Down, u.Packs.Writes, u.Packs.Reads) < 0 {
 		return
 	}
 	if err := c.Catalog.SaveTraffic(ctx, repoID, month, source, epoch, u); err != nil && ctx.Err() == nil {
@@ -215,7 +219,14 @@ type accountUse struct {
 	Oldest     time.Time // of the measurements Stored is made of
 	Unmeasured []string  // repositories not in Stored
 	Used       costs.Usage
+	Classes    []costs.ClassUse // the part of both that is in a class
 }
+
+// month is what storing it costs in a month, and spent its downloads and
+// requests.
+func (u accountUse) month(p costs.Prices) costs.Amount { return p.MonthOf(u.Stored, u.Classes) }
+
+func (u accountUse) spent(p costs.Prices) costs.Amount { return p.UsedOf(u.Stored, u.Used, u.Classes) }
 
 func (c *Controller) accountUse(ctx context.Context, a catalog.StorageAccount) (accountUse, error) {
 	var u accountUse
@@ -224,16 +235,25 @@ func (c *Controller) accountUse(ctx context.Context, a catalog.StorageAccount) (
 		return u, err
 	}
 	for _, id := range a.Repositories {
-		u.Used = u.Used.Add(traffic[id])
+		repo, err := c.Catalog.Repository(ctx, id)
+		if err != nil {
+			return u, err
+		}
+		u.Used = u.Used.Add(traffic[id].Usage)
+		in := costs.ClassUse{Class: repo.Config.DataClass(), Used: traffic[id].Packs}
 		st, ok, err := c.RepoStats(ctx, id)
 		if err != nil {
 			return u, err
 		}
-		if !ok {
-			repo, err := c.Catalog.Repository(ctx, id)
-			if err != nil {
+		if ok && in.Class != "" {
+			if in.Stored, err = c.classStored(ctx, id, st); err != nil {
 				return u, err
 			}
+		}
+		if in.Class != "" {
+			u.Classes = addClassUse(u.Classes, in)
+		}
+		if !ok {
 			u.Unmeasured = append(u.Unmeasured, repo.Name)
 			continue
 		}
@@ -253,6 +273,7 @@ type pricing struct {
 	s3        bool
 	pack      int64
 	chunk     int64
+	class     string // of the repository's data packs
 	hasPrices bool
 }
 
@@ -263,7 +284,7 @@ func (c *Controller) pricing(ctx context.Context, repo catalog.Repository) (pric
 	} else if err != nil {
 		return pricing{}, err
 	}
-	p := pricing{Account: a, s3: repo.Config.Kind == repocfg.KindS3, hasPrices: true,
+	p := pricing{Account: a, s3: repo.Config.Kind == repocfg.KindS3, class: repo.Config.DataClass(), hasPrices: true,
 		pack: int64(max(repo.Config.PackMiB, 0)) << 20, chunk: int64(max(repo.Config.ChunkKiB, 0)) << 10}
 	if p.pack == 0 {
 		p.pack = repocfg.DefaultPackMiB << 20
@@ -300,7 +321,8 @@ type costEstimate struct {
 	Known  bool
 }
 
-func (p pricing) estimate(op costs.Usage) costEstimate {
+// estimate is the cost of op, on files in class, "" for Standard.
+func (p pricing) estimate(op costs.Usage, class string) costEstimate {
 	if !p.hasPrices {
 		return costEstimate{}
 	}
@@ -308,7 +330,7 @@ func (p pricing) estimate(op costs.Usage) costEstimate {
 		op.Writes, op.Reads = 0, 0
 	}
 	prices := p.Account.Prices
-	a := prices.Operation(p.use.Stored, p.use.Used, op)
+	a := prices.OperationOf(p.use.Stored, p.use.Used, p.use.Classes, op, class)
 	e := costEstimate{Show: true, Micros: a.Micros, Known: a.Known(), Above: prices.Above(a)}
 	switch {
 	case !a.Known():
@@ -329,12 +351,12 @@ func (p pricing) estimate(op costs.Usage) costEstimate {
 
 // Read estimates downloading that much in whole packs.
 func (p pricing) Read(bytes int64) costEstimate {
-	return p.estimate(costs.Usage{Down: bytes, Reads: bytes/max(p.pack, 1) + 1})
+	return p.estimate(costs.Usage{Down: bytes, Reads: bytes/max(p.pack, 1) + 1}, p.class)
 }
 
 // Restore estimates restoring files, which are fetched piece by piece.
 func (p pricing) Restore(bytes int64, files int) costEstimate {
-	return p.estimate(costs.Usage{Down: bytes, Reads: bytes/max(p.chunk, 1) + int64(files) + 1})
+	return p.estimate(costs.Usage{Down: bytes, Reads: bytes/max(p.chunk, 1) + int64(files) + 1}, p.class)
 }
 
 // verifyCost estimates a verify of a whole repository.
@@ -360,7 +382,7 @@ func (c *Controller) verifyCost(ctx context.Context, repo catalog.Repository, p 
 	if len(runs) > 0 && runs[0].Sampled {
 		op.Down += size / 100 * int64(c.VerifyPercent(ctx, repo.ID))
 	}
-	return p.estimate(op)
+	return p.estimate(op, "") // the index is in Standard
 }
 
 // costRefused says why an operation is not started: it costs more than the
@@ -403,4 +425,28 @@ func (c *Controller) restoreCost(ctx context.Context, job catalog.Job, snapshotI
 		return costEstimate{Show: true, Text: "Unknown (the size of this backup is not known)"}
 	}
 	return p.Restore(size, files)
+}
+
+// repoMonth is one repository's share of its account's month: its own part of
+// what is in a class, and by size of the rest. All prices are known.
+func (c *Controller) repoMonth(ctx context.Context, repo catalog.Repository, p pricing, st RepoStats) costs.Amount {
+	prices := p.Account.Prices
+	all, rest, own := p.use.month(prices).Micros, p.use.Stored, st.StoredBytes
+	var inClass costs.Amount
+	if prices.Kind == costs.PerGB {
+		for _, u := range p.use.Classes {
+			all, rest = all-prices.ClassMonth(u).Micros, rest-u.Stored
+		}
+		if p.class != "" {
+			n, err := c.classStored(ctx, repo.ID, st)
+			if err != nil {
+				return costs.Amount{Missing: []string{"what is stored"}}
+			}
+			own, inClass = own-n, prices.ClassMonth(costs.ClassUse{Class: p.class, Stored: n})
+		}
+	}
+	if rest > 0 {
+		inClass.Micros += int64(float64(all) * float64(own) / float64(rest))
+	}
+	return inClass
 }

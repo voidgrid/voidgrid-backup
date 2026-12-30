@@ -18,6 +18,8 @@ type InitResult struct {
 	// ChunkKiB and PackMiB are the sizes the repository has, whatever was asked
 	// for. 0 is a size this program has no name for.
 	ChunkKiB, PackMiB int
+	// DataClass is the storage class of its data packs, "" for Standard.
+	DataClass string
 }
 
 // splitterName is Kopia's name for splitting files into chunks that average

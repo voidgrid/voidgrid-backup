@@ -252,6 +252,7 @@ func (v *verifier) run(ctx context.Context, readAll bool) error {
 		return err
 	}
 	v.problems = problems
+	defer v.noteClasses(packs)
 	check := v.compareListing(packs)
 	defer func() { v.c.packsNowRecorded(ctx, v.repo.ID, v.addedBytes) }()
 

@@ -12,7 +12,8 @@ func (a *Agent) Traffic(context.Context, *agentpb.TrafficRequest) (*agentpb.Traf
 	resp := &agentpb.TrafficResponse{Epoch: a.epoch}
 	for _, t := range a.engine.Traffic() {
 		resp.Months = append(resp.Months, &agentpb.TrafficMonth{RepositoryId: t.RepoID, Month: t.Month,
-			Down: t.Down, Writes: t.Writes, Reads: t.Reads})
+			Down: t.Down, Writes: t.Writes, Reads: t.Reads,
+			PackDown: t.PackDown, PackWrites: t.PackWrites, PackReads: t.PackReads})
 	}
 	return resp, nil
 }

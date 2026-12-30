@@ -33,7 +33,7 @@ func (p packOps) list(ctx context.Context, snapshotID string) (packs []engine.Pa
 		out := make([]engine.PackInfo, 0, len(resp.GetPacks()))
 		for _, i := range resp.GetPacks() {
 			out = append(out, engine.PackInfo{ID: i.GetId(), Needed: i.GetNeeded(), MinSize: i.GetMinSize(),
-				Stored: i.GetStored(), Size: i.GetSize(), ETag: i.GetEtag()})
+				Stored: i.GetStored(), Size: i.GetSize(), ETag: i.GetEtag(), Class: i.GetStorageClass()})
 		}
 		return out, err
 	})

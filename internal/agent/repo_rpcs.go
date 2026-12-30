@@ -44,7 +44,7 @@ func (a *Agent) InitRepository(ctx context.Context, req *agentpb.InitRepositoryR
 		return nil, err
 	}
 	return &agentpb.InitRepositoryResponse{Created: res.Created, KnownHosts: res.KnownHosts,
-		ChunkKib: safeint.Int32(res.ChunkKiB), PackMib: safeint.Int32(res.PackMiB)}, nil
+		ChunkKib: safeint.Int32(res.ChunkKiB), PackMib: safeint.Int32(res.PackMiB), DataClass: res.DataClass}, nil
 }
 
 func (a *Agent) Backup(ctx context.Context, req *agentpb.BackupRequest) (*agentpb.BackupResponse, error) {

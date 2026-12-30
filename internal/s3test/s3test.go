@@ -28,6 +28,8 @@ type Server struct {
 	etag    func([]byte) string
 	gets    int
 	sent    Requests
+	class   func(asked string) (string, error)
+	stat    bool // answers a stat with the class
 }
 
 // Requests is what clients asked for and got.
@@ -66,9 +68,10 @@ func (w *countingWriter) Write(b []byte) (int, error) {
 }
 
 type object struct {
-	body []byte
-	etag string
-	at   time.Time
+	body  []byte
+	class string
+	etag  string
+	at    time.Time
 }
 
 // MD5 is the ETag of most providers.
@@ -95,6 +98,34 @@ func (s *Server) SetETag(etag func([]byte) string) {
 	s.etag = etag
 }
 
+// SetClass changes the class objects are put in, given the one asked for. An
+// error refuses the upload. In a stat the class is only named with inStat.
+func (s *Server) SetClass(class func(asked string) (string, error), inStat bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.class, s.stat = class, inStat
+}
+
+// Classes is the class of every object, by key.
+func (s *Server) Classes() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]string{}
+	for k, o := range s.objects {
+		out[k] = o.class
+	}
+	return out
+}
+
+// Move puts an object in another class, as a rule of the operator's would.
+func (s *Server) Move(key, class string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o := s.objects[key]
+	o.class = class
+	s.objects[key] = o
+}
+
 // Objects is a copy of what is stored, by key.
 func (s *Server) Objects() map[string][]byte {
 	s.mu.Lock()
@@ -114,7 +145,7 @@ func (s *Server) Put(key string, body []byte) {
 		delete(s.objects, key)
 		return
 	}
-	s.objects[key] = object{body: body, etag: s.etag(body), at: time.Now()}
+	s.objects[key] = object{body: body, class: "STANDARD", etag: s.etag(body), at: time.Now()}
 }
 
 // PackReads is how many times a pack was downloaded.
@@ -139,6 +170,7 @@ type listEntry struct {
 	LastModified string
 	ETag         string
 	Size         int
+	StorageClass string `xml:",omitempty"`
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +193,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		class := "STANDARD"
+		if asked := r.Header.Get("X-Amz-Storage-Class"); asked != "" {
+			class = asked
+			s.mu.Lock()
+			f := s.class
+			s.mu.Unlock()
+			if f != nil {
+				if class, err = f(asked); err != nil {
+					w.Header().Set("Content-Type", "application/xml")
+					w.WriteHeader(http.StatusBadRequest)
+					_, _ = io.WriteString(w, `<Error><Code>InvalidStorageClass</Code><Message>`+err.Error()+`</Message></Error>`)
+					return
+				}
+			}
+		}
 		s.Put(key, body)
+		s.Move(key, class)
 		s.count(Requests{Puts: 1})
 		s.mu.Lock()
 		w.Header().Set("ETag", `"`+s.objects[key].etag+`"`)
@@ -186,6 +234,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("ETag", `"`+o.etag+`"`)
+		if s.stat && o.class != "STANDARD" {
+			w.Header().Set("X-Amz-Storage-Class", o.class)
+		}
 		w.Header().Set("Content-Type", "application/octet-stream")
 		cw := &countingWriter{ResponseWriter: w}
 		http.ServeContent(cw, r, "", o.at, bytes.NewReader(o.body))
@@ -199,7 +250,7 @@ func (s *Server) list(w io.Writer, prefix string) {
 	res := listResult{Name: "bucket", Prefix: prefix, MaxKeys: 1000}
 	for k, o := range s.objects {
 		if strings.HasPrefix(k, prefix) {
-			res.Contents = append(res.Contents, listEntry{Key: k, LastModified: o.at.UTC().Format(time.RFC3339), ETag: `"` + o.etag + `"`, Size: len(o.body)})
+			res.Contents = append(res.Contents, listEntry{Key: k, LastModified: o.at.UTC().Format(time.RFC3339), ETag: `"` + o.etag + `"`, Size: len(o.body), StorageClass: o.class})
 		}
 	}
 	slices.SortFunc(res.Contents, func(a, b listEntry) int { return strings.Compare(a.Key, b.Key) })

@@ -35,6 +35,9 @@ func (c *Controller) AssignAgent(ctx context.Context, repoID, agentID, keyFile s
 	if c.IsRunning(repoWipeKey(repoID)) {
 		return nil, ErrRunning
 	}
+	if err := c.requireClasses(ctx, agent, repo.Config); err != nil {
+		return nil, err
+	}
 	changed := false
 	if keyFile = strings.TrimSpace(keyFile); keyFile != "" {
 		if repo.Config.SFTP == nil {

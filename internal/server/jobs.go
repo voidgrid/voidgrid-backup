@@ -100,6 +100,10 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 	if err := cfg.ValidateNewSizes(); err != nil {
 		return catalog.Repository{}, "", err
 	}
+	cfg = cfg.WithDataClass(cfg.DataClass())
+	if err := checkClass(cfg); err != nil {
+		return catalog.Repository{}, "", err
+	}
 	if err := c.checkLocationFree(ctx, cfg, ""); err != nil {
 		return catalog.Repository{}, "", err
 	}
@@ -120,6 +124,11 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 	} else if !cfg.DefaultSizes() {
 		// An older agent would ignore the sizes and create it with the defaults.
 		if err := c.requireFeature(ctx, agent, repoSizesFeature, "create a repository with these chunk and pack sizes"); err != nil {
+			return catalog.Repository{}, "", err
+		}
+	}
+	if !fromServer {
+		if err := c.requireClasses(ctx, agent, cfg); err != nil {
 			return catalog.Repository{}, "", err
 		}
 	}
@@ -166,6 +175,7 @@ func (c *Controller) AddRepository(ctx context.Context, name string, cfg repocfg
 	if chunk, pack := int(resp.GetChunkKib()), int(resp.GetPackMib()); chunk != 0 || pack != 0 || !resp.GetCreated() {
 		r.Config.ChunkKiB, r.Config.PackMiB = chunk, pack
 	}
+	r.Config = r.Config.WithDataClass(resp.GetDataClass())
 	// From here on the repository exists in storage. Whatever fails next, a
 	// generated password goes back with the error: it is the only key to what
 	// was just created, and nothing else has it.
@@ -444,6 +454,11 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
 	release, waited, err := c.takeSource(rctx, job)
+	if err == nil {
+		if err = c.requireClasses(rctx, agent, repo.Config); err != nil {
+			release()
+		}
+	}
 	var resp *agentpb.BackupResponse
 	if err == nil {
 		stopProgress := c.pollAgentProgress(jobID, agent)

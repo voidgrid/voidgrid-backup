@@ -50,6 +50,7 @@ func (c *Controller) initFromServer(ctx context.Context, r catalog.Repository, g
 		r.Config.SFTP.KnownHosts = res.KnownHosts
 	}
 	r.Config.ChunkKiB, r.Config.PackMiB = res.ChunkKiB, res.PackMiB
+	r.Config = r.Config.WithDataClass(res.DataClass)
 	// The repository exists in storage now: a generated password goes back with
 	// any later error, since nothing else has it.
 	r.InitializedAt = time.Now()

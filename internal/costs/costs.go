@@ -57,6 +57,10 @@ type Prices struct {
 	Reads      *int64 `json:"reads,omitempty"`
 	FreeReads  int64  `json:"free_reads,omitempty"`
 
+	// Classes are the prices of storage classes besides Standard, by the name
+	// the provider's S3 interface has for them.
+	Classes map[string]ClassPrices `json:"classes,omitempty"`
+
 	WarnAbove *int64 `json:"warn_above,omitempty"` // nil: never
 	Provider  string `json:"provider,omitempty"`   // the shipped entry it came from
 	URL       string `json:"url,omitempty"`
@@ -67,6 +71,18 @@ type Prices struct {
 // Usage is what was, or would be, downloaded and requested.
 type Usage struct {
 	Down, Writes, Reads int64
+}
+
+// Traffic is what was used of a repository, and the part of it that was data
+// packs.
+type Traffic struct {
+	Usage
+	Packs Usage
+}
+
+// Add is both together.
+func (t Traffic) Add(o Traffic) Traffic {
+	return Traffic{Usage: t.Usage.Add(o.Usage), Packs: t.Packs.Add(o.Packs)}
 }
 
 // Add is both together.
@@ -197,6 +213,9 @@ func (p Prices) Validate() error {
 	if p.Checked != "" && !day.MatchString(p.Checked) {
 		return errors.New("the date must look like 2026-12-29")
 	}
+	if err := p.validateClasses(); err != nil {
+		return err
+	}
 	if len(p.Notes) > 4000 || len(p.URL) > 1000 {
 		return errors.New("the notes or the price page are too long")
 	}
@@ -241,16 +260,19 @@ func (a Amount) Text(cur string) string {
 }
 
 func money(cents int64, cur string) string {
-	sign := cur + " "
+	return fmt.Sprintf("%s%d.%02d", sign(cur), cents/100, cents%100)
+}
+
+func sign(cur string) string {
 	switch cur {
 	case "USD":
-		sign = "$"
+		return "$"
 	case "EUR":
-		sign = "€"
+		return "€"
 	case "GBP":
-		sign = "£"
+		return "£"
 	}
-	return fmt.Sprintf("%s%d.%02d", sign, cents/100, cents%100)
+	return cur + " "
 }
 
 func (p Prices) gb() int64 {

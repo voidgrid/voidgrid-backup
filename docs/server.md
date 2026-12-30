@@ -405,6 +405,8 @@ the agent that runs Kopia's compaction and garbage collection.
   sizes after its next backup by an up-to-date agent, which reads them from the
   repository. An agent older than this setting can only create repositories
   with the default sizes.
+- **Storage class** (S3 only) can only be chosen when the repository is created.
+  Standard is the default. See [Storage classes](#storage-classes).
 - **Checksums** on a repository's card is the number of packs whose size,
   SHA-256 and MD5 the server has on record. They are taken while a pack is
   uploaded, from the bytes before they leave the host, so they say what the
@@ -413,6 +415,103 @@ the agent that runs Kopia's compaction and garbage collection.
   first verify and are "not yet confirmed" until they are read in full. The
   records are only in `catalog.db`; losing them does not affect any backup, but
   every pack is then unconfirmed again.
+
+#### Storage classes
+
+Some S3 providers have classes that cost less to store in and more to read back.
+A backup is written once and rarely read, so that can save most of the monthly
+price. Choose one under **Storage class of the data** when you add an S3
+repository. Only classes that can be read at once are supported.
+
+| Provider | Classes besides Standard |
+| --- | --- |
+| AWS | Standard-IA, One Zone-IA, Glacier Instant Retrieval |
+| Cloudflare R2 | Infrequent Access |
+| Tigris | Infrequent Access, Archive Instant Retrieval |
+| OVHcloud | Infrequent Access, Active Archive (some regions only) |
+| Scaleway | One Zone-IA |
+| Backblaze B2, IDrive e2, Hetzner, Wasabi | None known here |
+| Any other | Enter the class's name yourself |
+
+One TB in about 50,000 packs, at the prices read on 2026-12-29:
+
+| Provider and class | Per month | First upload | Read or restore everything |
+| --- | --- | --- | --- |
+| AWS Standard | $21.42 | $0.25 | $74.84 |
+| AWS Standard-IA | $11.64 | $0.50 | $84.18 |
+| AWS One Zone-IA | $9.31 | $0.50 | $84.18 |
+| AWS Glacier Instant Retrieval | $3.73 | $1.00 | $103.26 |
+| R2 Standard | $18.32 | Free | Free |
+| R2 Infrequent Access | $10.00 | $0.45 | $10.05 |
+| Tigris Standard | $18.53 | $0.20 | Free |
+| Tigris Infrequent Access | $9.31 | $0.25 | $9.34 |
+| Tigris Archive Instant Retrieval | $3.73 | $0.25 | $27.96 |
+
+Most of the AWS price for reading is $0.09 a GB for leaving AWS, which every
+class pays.
+
+**Which to choose.** Compare what a class saves each month with what one full
+restore costs more. On AWS, Glacier Instant Retrieval saves $17.69 a month for
+that TB and makes a full restore $28.42 dearer, so it is cheaper unless you
+restore everything more often than about every seven weeks. It suits a second copy that
+is only read when the first is lost. For data you restore from often, or keep for
+only a few days, Standard is the better choice. One Zone-IA is kept in one
+location and is lost if that is, so do not make it your only copy.
+
+How it works, and why:
+
+- **Only the data packs go to the class.** Folder listings, the index and other
+  small files stay in Standard. *Why:* every backup, browse and verify reads or
+  replaces those, so in a colder class they would be charged for reading and for
+  early deletion all the time. They are a small part of the size.
+- **It is fixed at creation.** *Why:* the class is set by a file named
+  `.storageconfig` beside the repository, which Kopia reads when it connects. It
+  only applies to files uploaded from then on. Changing it later would leave a
+  mix, or mean paying to read and upload everything again. To change class, add a
+  repository and make it a [further target](#several-targets) of your jobs.
+- **The class is tried first.** A small file is uploaded in the class, looked up
+  and deleted. If it did not end up there, nothing is created. *Why:* some
+  providers ignore a class they do not have without an error, and you would only
+  notice on the bill.
+- **Maintenance does not rewrite packs.** In a Standard repository it reads packs
+  that are mostly empty and joins them into new ones. Here it never does. *Why:*
+  that means paying to read the data, to upload it, and for deleting the old
+  packs early. Packs nothing needs any more are still deleted. *The price:* a
+  pack stays, whole, for as long as anything in it is needed, so some deleted data
+  is kept longer. How much depends on how your data changes. One read remains:
+  data that was marked as deleted and turns out to be needed again is read and
+  stored anew. That is rare and small.
+- **This is decided from `.storageconfig` itself,** and from what this server has
+  on record. *Why:* the file says where packs really go, so a repository made
+  elsewhere is treated correctly as well. The record still protects the packs if
+  the file is deleted.
+- **Verify compares checksums,** as on all S3 storage. *Why:* the listing has all
+  it needs and costs under a cent per TB in every class. **Read all data** and
+  restores do read the class and show what that costs first.
+- **Classes that take hours to read** (`GLACIER`, `DEEP_ARCHIVE`) are refused.
+  *Why:* their files have to be requested back before they can be read. A restore
+  would fail in the middle.
+- **An agent older than this** is refused for these repositories, and only for
+  these. *Why:* its maintenance would rewrite packs and cost you money. It cannot
+  tell the server that a repository it connects to has a class, so update an agent
+  before you connect it to one made elsewhere.
+
+**Early deletion.** The infrequent access classes charge for at least 30 days and
+the instant archive ones for 90, also for files deleted sooner. When retention
+deletes backups earlier than that, the job's page says so. Only data that no other
+backup uses is affected. Wiping such a repository can also be charged.
+
+**If `.storageconfig` is deleted,** new packs go to Standard. Nothing is
+lost, but storing them costs more. Verify says how many
+data packs are not in the class they should be in. A lifecycle rule in the bucket
+can cause the same. Do not let one move packs to a class that takes hours to read.
+
+**Google Cloud Storage** is not in the list. *Why:* its documentation has its own
+header for the class, not the one Kopia sends, so it is likely to be refused when
+the class is tried.
+
+None of this has been used on a real provider yet, only on a test server. The
+check at creation is there for that reason too.
 
 #### Using a repository from another agent
 
@@ -667,7 +766,9 @@ can run maintenance.
 
 Running maintenance does **not** free space at once. Kopia keeps deleted data
 for at least 24 hours and needs two garbage-collection cycles, so space from
-deleted snapshots comes back after about two days of daily runs.
+deleted snapshots comes back after about two days of daily runs. A repository
+with a [storage class](#storage-classes) gives back less, because its packs are
+not rewritten.
 
 #### Letting the server maintain a repository
 
@@ -921,8 +1022,14 @@ What the estimates cannot know:
 - Requests are estimated from sizes, and matter on S3 only.
 - A restore is estimated from the original size of the files. The download is
   usually smaller.
-- The AWS prices are for US East and the Standard class. Other classes may
-  charge to read data back.
+- The AWS prices are for US East.
+- [Storage classes](#storage-classes) have prices of their own, entered with the
+  account's. Free storage and free requests are taken to be for Standard only, as
+  R2 says of its own; Tigris does not say. How much is in a class comes from the
+  data packs on record. A full restore is counted as read from the class. The
+  charge for early deletion is not in any estimate.
+- For OVHcloud and Scaleway no prices are filled in, because they could not be
+  read when these were collected. They are Unknown until you enter them.
 - Wasabi charges for files deleted within 90 days, and may limit an account that
   downloads a lot. The estimate has neither.
 - Self-hosted storage counts as free, without hardware, electricity or internet.
@@ -934,6 +1041,9 @@ Price pages: [Backblaze B2](https://www.backblaze.com/cloud-storage/pricing),
 [Hetzner Object Storage](https://www.hetzner.com/storage/object-storage/),
 [Hetzner Storage Box](https://www.hetzner.com/storage/storage-box/),
 [Wasabi](https://wasabi.com/pricing), [AWS S3](https://aws.amazon.com/s3/pricing/),
+[Tigris](https://www.tigrisdata.com/pricing/),
+[OVHcloud](https://www.ovhcloud.com/en/public-cloud/prices/),
+[Scaleway](https://www.scaleway.com/en/pricing/storage/),
 [rsync.net](https://www.rsync.net/pricing.html),
 [Strato HiDrive](https://www.strato.de/cloud-speicher/),
 [Infomaniak Swiss Backup](https://www.infomaniak.com/en/swiss-backup/prices).

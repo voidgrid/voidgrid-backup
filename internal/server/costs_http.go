@@ -31,6 +31,25 @@ type costRow struct {
 	Left    string // of the free downloads
 	Newer   string // the date of newer shipped prices
 	NoCount []string
+	InClass []classRow
+}
+
+// classRow is the part of an account that is in one storage class.
+type classRow struct {
+	costs.ClassUse
+	Name    string
+	MinDays int64
+}
+
+// classTitle is what the provider the prices are of calls a class.
+func classTitle(p costs.Prices, id string) string {
+	s, _ := costs.ShippedByID(p.Provider)
+	for _, c := range s.Classes {
+		if c.ID == id {
+			return c.Name
+		}
+	}
+	return id
 }
 
 type costsPage struct {
@@ -121,7 +140,10 @@ func (u *ui) costRow(ctx context.Context, a catalog.StorageAccount, repos []cata
 			}
 		}
 	}
-	month, extra := a.Prices.Month(row.Stored), a.Prices.Used(row.Stored, row.Used)
+	month, extra := row.month(a.Prices), row.spent(a.Prices)
+	for _, c := range row.Classes {
+		row.InClass = append(row.InClass, classRow{ClassUse: c, Name: classTitle(a.Prices, c.Class), MinDays: a.Prices.Classes[c.Class].MinDays})
+	}
 	row.Month, row.Extra = month.Text(a.Prices.Currency), extra.Text(a.Prices.Currency)
 	row.Missing = append(month.Missing, extra.Missing...)
 	if month.Known() && a.Prices.Kind == costs.PerGB && len(row.Unmeasured) > 0 && row.Stored == 0 {
@@ -190,6 +212,21 @@ type costEditPage struct {
 	All    []costs.Shipped
 	Self   string // query of this page without the chosen entry
 	Form   url.Values
+	// Classes are the storage classes to enter prices for: those there are
+	// prices for, and those in use.
+	Classes []classRow
+}
+
+// classesFor fills in Classes. The form remembers which there were.
+func (u *ui) classesFor(ctx context.Context, p *costEditPage, repoIDs []string) {
+	for _, id := range append(repoIDs, p.Repo.ID) {
+		if rp, err := u.c.Catalog.Repository(ctx, id); err == nil && rp.Config.DataClass() != "" && !slices.Contains(p.Form["class"], rp.Config.DataClass()) {
+			p.Form.Add("class", rp.Config.DataClass())
+		}
+	}
+	for _, id := range p.Form["class"] {
+		p.Classes = append(p.Classes, classRow{ClassUse: costs.ClassUse{Class: id}, Name: classTitle(costs.Prices{Provider: p.Form.Get("provider")}, id)})
+	}
 }
 
 func (u *ui) editCosts(w http.ResponseWriter, r *http.Request) {
@@ -225,6 +262,7 @@ func (u *ui) editCosts(w http.ResponseWriter, r *http.Request) {
 	}
 	p.Form = pricesForm(a.Name, a.Prices)
 	limitsForm(p.Form, a.Limits)
+	u.classesFor(ctx, &p, a.Repositories)
 	u.render(w, http.StatusOK, "costedit", p)
 }
 
@@ -275,6 +313,7 @@ func (u *ui) saveCosts(w http.ResponseWriter, r *http.Request) {
 			_ = u.otherAccounts(ctx, &p) // only offers them
 			_, _, p.Fit = suggestPrices(p.Repo.Config)
 		}
+		u.classesFor(ctx, &p, nil)
 		p.Error = "Not saved: " + err.Error()
 		u.render(w, http.StatusBadRequest, "costedit", p)
 		return
@@ -343,6 +382,15 @@ func pricesForm(name string, p costs.Prices) url.Values {
 			f.Set(k, strconv.FormatInt(v, 10))
 		}
 	}
+	f["class"] = p.ClassNames()
+	for id, c := range p.Classes {
+		for k, v := range map[string]*int64{"storage": c.Storage, "retrieval": c.Retrieval, "writes": c.Writes, "reads": c.Reads} {
+			f.Set("class_"+k+"_"+id, costs.MoneyText(v))
+		}
+		if c.MinDays != 0 {
+			f.Set("class_min_days_"+id, strconv.FormatInt(c.MinDays, 10))
+		}
+	}
 	f.Set("provider", p.Provider)
 	f.Set("url", p.URL)
 	f.Set("checked", p.Checked)
@@ -387,7 +435,46 @@ func pricesFromForm(f url.Values) (costs.Prices, error) {
 		}
 		*v.to = n
 	}
+	var err error
+	if p.Classes, err = classesFromForm(f); err != nil {
+		return p, err
+	}
 	return p, p.Validate()
+}
+
+// classesFromForm reads the prices of storage classes, without those of which
+// nothing was entered.
+func classesFromForm(f url.Values) (map[string]costs.ClassPrices, error) {
+	var out map[string]costs.ClassPrices
+	for _, id := range f["class"] {
+		var c costs.ClassPrices
+		for _, v := range []struct {
+			field, what string
+			to          **int64
+		}{{"storage", "storage price", &c.Storage}, {"retrieval", "retrieval price", &c.Retrieval},
+			{"writes", "price of upload requests", &c.Writes}, {"reads", "price of read requests", &c.Reads}} {
+			n, err := costs.ParseMoney(f.Get("class_" + v.field + "_" + id))
+			if err != nil {
+				return nil, fmt.Errorf("the %s of %s: %w", v.what, id, err)
+			}
+			*v.to = n
+		}
+		if s := strings.TrimSpace(f.Get("class_min_days_" + id)); s != "" {
+			n, err := strconv.ParseInt(s, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("the minimum time of %s must be a whole number", id)
+			}
+			c.MinDays = n
+		}
+		if c == (costs.ClassPrices{}) {
+			continue
+		}
+		if out == nil {
+			out = map[string]costs.ClassPrices{}
+		}
+		out[id] = c
+	}
+	return out, nil
 }
 
 func limitsForm(f url.Values, l costs.Limits) {
@@ -451,7 +538,7 @@ func (u *ui) repoCost(ctx context.Context, repo catalog.Repository, stats *RepoS
 		return repoCost{}
 	}
 	out := repoCost{Account: &p.Account, Verify: u.c.verifyCost(ctx, repo, p, false), ReadAll: u.c.verifyCost(ctx, repo, p, true)}
-	switch month := p.Account.Prices.Month(p.use.Stored); {
+	switch month := p.use.month(p.Account.Prices); {
 	case p.Account.Prices.Kind == costs.None:
 		out.Month = "no provider charge"
 	case !month.Known():
@@ -459,7 +546,7 @@ func (u *ui) repoCost(ctx context.Context, repo catalog.Repository, stats *RepoS
 	case stats == nil:
 		out.Month = "not measured yet"
 	case p.use.Stored > 0:
-		month.Micros = int64(float64(month.Micros) * float64(stats.StoredBytes) / float64(p.use.Stored))
+		month = u.c.repoMonth(ctx, repo, p, *stats)
 		out.Month = "about " + month.Text(p.Account.Prices.Currency) + " a month"
 	}
 	return out

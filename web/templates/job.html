@@ -36,7 +36,7 @@
   <div class="card">
     <dl>
       <dt>Agent</dt><dd>{{$job.Agent}}</dd>
-      <dt>Repository</dt><dd>{{$job.Repo}}</dd>
+      <dt>Repository</dt><dd>{{$job.Repo}}{{with .Class}} <span class="muted">data in {{.}}</span>{{end}}</dd>
       {{with $job.Stack}}
       <dt>Compose project</dt><dd class="mono">{{.Project}} in {{.WorkingDir}}</dd>
       <dt>Mounts included</dt><dd class="mono wrap">{{if .Include}}{{join .Include "\n"}}{{else}}-{{end}}</dd>
@@ -53,7 +53,7 @@
       <dt>Excludes</dt><dd class="mono wrap">{{if $job.Excludes}}{{join $job.Excludes "\n"}}{{else}}-{{end}}</dd>
       <dt>Schedule</dt><dd class="mono">{{if $job.Schedule}}{{$job.Schedule}} <span class="muted">{{$.TZ}}</span>{{if not $job.Enabled}} (disabled){{end}}{{else}}manual{{end}}</dd>
       <dt>Next backup</dt><dd>{{if $job.Next.IsZero}}-{{else}}{{when $job.Next}}{{end}}</dd>
-      <dt>Retention</dt><dd>latest {{$job.Keep.Latest}}, hourly {{$job.Keep.Hourly}}, daily {{$job.Keep.Daily}}, weekly {{$job.Keep.Weekly}}, monthly {{$job.Keep.Monthly}}, annual {{$job.Keep.Annual}}</dd>
+      <dt>Retention</dt><dd>latest {{$job.Keep.Latest}}, hourly {{$job.Keep.Hourly}}, daily {{$job.Keep.Daily}}, weekly {{$job.Keep.Weekly}}, monthly {{$job.Keep.Monthly}}, annual {{$job.Keep.Annual}}{{with .Early}}<div class="warn">{{.}}</div>{{end}}</dd>
     </dl>
   </div>
 

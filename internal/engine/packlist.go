@@ -37,6 +37,7 @@ type PackInfo struct {
 	Stored  bool
 	Size    int64
 	ETag    string // S3 only
+	Class   string // the storage class, S3 only; "" when the provider does not say
 }
 
 // PackSum is the checksums of a pack as the storage has it now.
@@ -185,13 +186,17 @@ func storedPacks(ctx context.Context, r Repo, rep repo.DirectRepository, need ma
 	return out, nil
 }
 
-// listS3Packs lists the packs with their ETags, which Kopia's own listing drops.
-func listS3Packs(ctx context.Context, s repocfg.S3, out map[blob.ID]PackInfo) error {
+func s3Client(s repocfg.S3) (*minio.Client, error) {
 	opt := &minio.Options{Creds: credentials.NewStaticV4(s.AccessKeyID, s.SecretAccessKey, ""), Secure: !s.Insecure, Region: s.Region}
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		opt.Transport = t.Clone() // as Kopia does, so the IPv4-only switch applies
 	}
-	cli, err := minio.New(s.Endpoint, opt)
+	return minio.New(s.Endpoint, opt)
+}
+
+// listS3Packs lists the packs with their ETags, which Kopia's own listing drops.
+func listS3Packs(ctx context.Context, s repocfg.S3, out map[blob.ID]PackInfo) error {
+	cli, err := s3Client(s)
 	if err != nil {
 		return err
 	}
@@ -205,7 +210,7 @@ func listS3Packs(ctx context.Context, s repocfg.S3, out map[blob.ID]PackInfo) er
 			n++
 			// A prefix also matches whatever else starts with it.
 			if id := blob.ID(strings.TrimPrefix(o.Key, s.Prefix)); kopiaBlob(id) {
-				out[id] = PackInfo{Size: o.Size, ETag: strings.ToLower(strings.Trim(o.ETag, `"`))}
+				out[id] = PackInfo{Size: o.Size, ETag: strings.ToLower(strings.Trim(o.ETag, `"`)), Class: o.StorageClass}
 			}
 		}
 	}

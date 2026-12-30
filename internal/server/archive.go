@@ -164,6 +164,9 @@ func (c *Controller) archiveBackup(ctx context.Context, t catalog.Job, repo cata
 			KeepMonthly: safeint.Int32(t.Keep.Monthly), KeepAnnual: safeint.Int32(t.Keep.Annual),
 		},
 	}
+	if err := c.requireClasses(ctx, agent, repo.Config); err != nil {
+		return nil, err
+	}
 	defer c.pollAgentProgress(opID, agent)()
 	return withStorageSlot(ctx, c, repo, func() (*agentpb.BackupResponse, error) {
 		return withAgentFrom(ctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {

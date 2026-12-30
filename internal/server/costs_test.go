@@ -30,7 +30,7 @@ func (f *verifyFixture) counted(t *testing.T) costs.Usage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return used[f.job.RepositoryID]
+	return used[f.job.RepositoryID].Usage
 }
 
 // What the agent counts is what the storage sent.
@@ -71,7 +71,7 @@ func TestTrafficRestartsAndMonths(t *testing.T) {
 	ctx := context.Background()
 	c, job, _ := setupJob(t)
 	save := func(month, epoch string, down int64) {
-		c.saveTraffic(ctx, job.RepositoryID, month, job.AgentID, epoch, costs.Usage{Down: down})
+		c.saveTraffic(ctx, job.RepositoryID, month, job.AgentID, epoch, costs.Traffic{Usage: costs.Usage{Down: down}})
 	}
 	save("2026-11", "one", 5)
 	save("2026-12", "one", 10)
@@ -80,7 +80,7 @@ func TestTrafficRestartsAndMonths(t *testing.T) {
 	save("2026-12", "two", 7)  // after a restart
 	save("2026-12", "two", -9)
 	save("2026-13", "two", 9)
-	c.saveTraffic(ctx, "gone", "2026-12", job.AgentID, "two", costs.Usage{Down: 1})
+	c.saveTraffic(ctx, "gone", "2026-12", job.AgentID, "two", costs.Traffic{Usage: costs.Usage{Down: 1}})
 	used, err := c.Catalog.Traffic(ctx, "2026-12")
 	if err != nil || len(used) != 1 || used[job.RepositoryID].Down != 37 {
 		t.Fatalf("%+v %v", used, err)
@@ -204,7 +204,7 @@ func TestSharedAccount(t *testing.T) {
 	if err := c.Catalog.SetRepositoryAccount(ctx, second.ID, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	c.saveTraffic(ctx, second.ID, thisMonth(), "x", "e", costs.Usage{Down: 2 * costs.DecimalGB})
+	c.saveTraffic(ctx, second.ID, thisMonth(), "x", "e", costs.Traffic{Usage: costs.Usage{Down: 2 * costs.DecimalGB}})
 	// One of the three free GB is left for the first repository.
 	repo, _ := c.Catalog.Repository(ctx, job.RepositoryID)
 	p, err := c.pricing(ctx, repo)

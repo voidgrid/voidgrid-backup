@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/kopia/kopia/repo/blob"
+	"github.com/kopia/kopia/repo/content"
 
 	"github.com/voidgrid/voidgrid-backup/internal/repocfg"
 )
@@ -15,6 +17,9 @@ import (
 type Traffic struct {
 	RepoID, Month       string
 	Down, Writes, Reads int64
+	// The part of those that was data packs, which can be in a storage class
+	// with its own prices.
+	PackDown, PackWrites, PackReads int64
 }
 
 type trafficKey struct{}
@@ -49,7 +54,11 @@ func trafficFrom(ctx context.Context) *trafficCount {
 	return c
 }
 
-func (c *trafficCount) add(down, writes, reads int64) {
+func (c *trafficCount) add(down, writes, reads int64) { c.addFor("", down, writes, reads) }
+
+// addFor counts requests for one blob.
+func (c *trafficCount) addFor(id blob.ID, down, writes, reads int64) {
+	pack := strings.HasPrefix(string(id), string(content.PackBlobIDPrefixRegular))
 	if c == nil {
 		return
 	}
@@ -68,6 +77,9 @@ func (c *trafficCount) add(down, writes, reads int64) {
 		c.e.traffic[key] = t
 	}
 	t.Down, t.Writes, t.Reads = t.Down+down, t.Writes+writes, t.Reads+reads
+	if pack {
+		t.PackDown, t.PackWrites, t.PackReads = t.PackDown+down, t.PackWrites+writes, t.PackReads+reads
+	}
 }
 
 // counted wraps a storage when the context it is opened with has a counter.
@@ -87,17 +99,17 @@ type countingStorage struct {
 func (s *countingStorage) GetBlob(ctx context.Context, id blob.ID, offset, length int64, output blob.OutputBuffer) error {
 	n := &countingBuffer{OutputBuffer: output}
 	err := s.Storage.GetBlob(ctx, id, offset, length, n)
-	s.c.add(n.n, 0, 1)
+	s.c.addFor(id, n.n, 0, 1)
 	return err
 }
 
 func (s *countingStorage) GetMetadata(ctx context.Context, id blob.ID) (blob.Metadata, error) {
-	s.c.add(0, 0, 1)
+	s.c.addFor(id, 0, 0, 1)
 	return s.Storage.GetMetadata(ctx, id)
 }
 
 func (s *countingStorage) PutBlob(ctx context.Context, id blob.ID, data blob.Bytes, opts blob.PutOptions) error {
-	s.c.add(0, 1, 0)
+	s.c.addFor(id, 0, 1, 0)
 	return s.Storage.PutBlob(ctx, id, data, opts)
 }
 

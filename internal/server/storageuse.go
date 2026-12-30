@@ -307,7 +307,7 @@ func (c *Controller) accountSpace(ctx context.Context, a catalog.StorageAccount)
 	}
 	if a.Limits.Budget != nil {
 		s.HasBudget, s.Budget = true, costs.Amount{Micros: *a.Limits.Budget}
-		month, used := a.Prices.Month(use.Stored), a.Prices.Used(use.Stored, use.Used)
+		month, used := use.month(a.Prices), use.spent(a.Prices)
 		s.Spent = costs.Amount{Micros: month.Micros + used.Micros, Missing: append(month.Missing, used.Missing...)}
 		if !s.OursKnown && a.Prices.Kind == costs.PerGB {
 			s.Spent.Missing = append(s.Spent.Missing, "size of "+strings.Join(use.Unmeasured, ", "))

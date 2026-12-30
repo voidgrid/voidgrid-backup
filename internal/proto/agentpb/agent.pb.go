@@ -134,8 +134,11 @@ type InitRepositoryResponse struct {
 	KnownHosts string `protobuf:"bytes,2,opt,name=known_hosts,json=knownHosts,proto3" json:"known_hosts,omitempty"`
 	// The repository's own chunk and pack size, whatever was asked for. 0 when it
 	// is unusual, and from an agent that predates these fields.
-	ChunkKib      int32 `protobuf:"varint,3,opt,name=chunk_kib,json=chunkKib,proto3" json:"chunk_kib,omitempty"`
-	PackMib       int32 `protobuf:"varint,4,opt,name=pack_mib,json=packMib,proto3" json:"pack_mib,omitempty"`
+	ChunkKib int32 `protobuf:"varint,3,opt,name=chunk_kib,json=chunkKib,proto3" json:"chunk_kib,omitempty"`
+	PackMib  int32 `protobuf:"varint,4,opt,name=pack_mib,json=packMib,proto3" json:"pack_mib,omitempty"`
+	// S3 only: the storage class of its data packs, whatever was asked for. Empty
+	// for Standard.
+	DataClass     string `protobuf:"bytes,5,opt,name=data_class,json=dataClass,proto3" json:"data_class,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -196,6 +199,13 @@ func (x *InitRepositoryResponse) GetPackMib() int32 {
 		return x.PackMib
 	}
 	return 0
+}
+
+func (x *InitRepositoryResponse) GetDataClass() string {
+	if x != nil {
+		return x.DataClass
+	}
+	return ""
 }
 
 type Retention struct {
@@ -4327,8 +4337,12 @@ type TrafficMonth struct {
 	Month string `protobuf:"bytes,2,opt,name=month,proto3" json:"month,omitempty"`
 	Down  int64  `protobuf:"varint,3,opt,name=down,proto3" json:"down,omitempty"`
 	// Requests, on S3 only. Writes are uploads and listings.
-	Writes        int64 `protobuf:"varint,4,opt,name=writes,proto3" json:"writes,omitempty"`
-	Reads         int64 `protobuf:"varint,5,opt,name=reads,proto3" json:"reads,omitempty"`
+	Writes int64 `protobuf:"varint,4,opt,name=writes,proto3" json:"writes,omitempty"`
+	Reads  int64 `protobuf:"varint,5,opt,name=reads,proto3" json:"reads,omitempty"`
+	// The part of those that was data packs.
+	PackDown      int64 `protobuf:"varint,6,opt,name=pack_down,json=packDown,proto3" json:"pack_down,omitempty"`
+	PackWrites    int64 `protobuf:"varint,7,opt,name=pack_writes,json=packWrites,proto3" json:"pack_writes,omitempty"`
+	PackReads     int64 `protobuf:"varint,8,opt,name=pack_reads,json=packReads,proto3" json:"pack_reads,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4394,6 +4408,27 @@ func (x *TrafficMonth) GetWrites() int64 {
 func (x *TrafficMonth) GetReads() int64 {
 	if x != nil {
 		return x.Reads
+	}
+	return 0
+}
+
+func (x *TrafficMonth) GetPackDown() int64 {
+	if x != nil {
+		return x.PackDown
+	}
+	return 0
+}
+
+func (x *TrafficMonth) GetPackWrites() int64 {
+	if x != nil {
+		return x.PackWrites
+	}
+	return 0
+}
+
+func (x *TrafficMonth) GetPackReads() int64 {
+	if x != nil {
+		return x.PackReads
 	}
 	return 0
 }
@@ -4799,7 +4834,8 @@ type PackInfo struct {
 	MinSize       int64                  `protobuf:"varint,3,opt,name=min_size,json=minSize,proto3" json:"min_size,omitempty"` // how long it must at least be, by the index
 	Stored        bool                   `protobuf:"varint,4,opt,name=stored,proto3" json:"stored,omitempty"`
 	Size          int64                  `protobuf:"varint,5,opt,name=size,proto3" json:"size,omitempty"`
-	Etag          string                 `protobuf:"bytes,6,opt,name=etag,proto3" json:"etag,omitempty"` // S3 only
+	Etag          string                 `protobuf:"bytes,6,opt,name=etag,proto3" json:"etag,omitempty"`                                     // S3 only
+	StorageClass  string                 `protobuf:"bytes,7,opt,name=storage_class,json=storageClass,proto3" json:"storage_class,omitempty"` // S3 only, empty when the provider does not say
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4872,6 +4908,13 @@ func (x *PackInfo) GetSize() int64 {
 func (x *PackInfo) GetEtag() string {
 	if x != nil {
 		return x.Etag
+	}
+	return ""
+}
+
+func (x *PackInfo) GetStorageClass() string {
+	if x != nil {
+		return x.StorageClass
 	}
 	return ""
 }
@@ -5346,13 +5389,15 @@ const file_agent_proto_rawDesc = "" +
 	"\x15InitRepositoryRequest\x12C\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2#.voidgridbackup.agent.v1.RepositoryR\n" +
-	"repository\"\x8b\x01\n" +
+	"repository\"\xaa\x01\n" +
 	"\x16InitRepositoryResponse\x12\x18\n" +
 	"\acreated\x18\x01 \x01(\bR\acreated\x12\x1f\n" +
 	"\vknown_hosts\x18\x02 \x01(\tR\n" +
 	"knownHosts\x12\x1b\n" +
 	"\tchunk_kib\x18\x03 \x01(\x05R\bchunkKib\x12\x19\n" +
-	"\bpack_mib\x18\x04 \x01(\x05R\apackMib\"\xd1\x01\n" +
+	"\bpack_mib\x18\x04 \x01(\x05R\apackMib\x12\x1d\n" +
+	"\n" +
+	"data_class\x18\x05 \x01(\tR\tdataClass\"\xd1\x01\n" +
 	"\tRetention\x12\x1f\n" +
 	"\vkeep_latest\x18\x01 \x01(\x05R\n" +
 	"keepLatest\x12\x1f\n" +
@@ -5709,13 +5754,18 @@ const file_agent_proto_rawDesc = "" +
 	"\x0eTrafficRequest\"f\n" +
 	"\x0fTrafficResponse\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\tR\x05epoch\x12=\n" +
-	"\x06months\x18\x02 \x03(\v2%.voidgridbackup.agent.v1.TrafficMonthR\x06months\"\x8b\x01\n" +
+	"\x06months\x18\x02 \x03(\v2%.voidgridbackup.agent.v1.TrafficMonthR\x06months\"\xe8\x01\n" +
 	"\fTrafficMonth\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x14\n" +
 	"\x05month\x18\x02 \x01(\tR\x05month\x12\x12\n" +
 	"\x04down\x18\x03 \x01(\x03R\x04down\x12\x16\n" +
 	"\x06writes\x18\x04 \x01(\x03R\x06writes\x12\x14\n" +
-	"\x05reads\x18\x05 \x01(\x03R\x05reads\"U\n" +
+	"\x05reads\x18\x05 \x01(\x03R\x05reads\x12\x1b\n" +
+	"\tpack_down\x18\x06 \x01(\x03R\bpackDown\x12\x1f\n" +
+	"\vpack_writes\x18\a \x01(\x03R\n" +
+	"packWrites\x12\x1d\n" +
+	"\n" +
+	"pack_reads\x18\b \x01(\x03R\tpackReads\"U\n" +
 	"\x16TakePackRecordsRequest\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x03R\x06offset\"\x8f\x01\n" +
@@ -5744,14 +5794,15 @@ const file_agent_proto_rawDesc = "" +
 	"snapshotId\"h\n" +
 	"\x11ListPacksResponse\x127\n" +
 	"\x05packs\x18\x01 \x03(\v2!.voidgridbackup.agent.v1.PackInfoR\x05packs\x12\x1a\n" +
-	"\bproblems\x18\x02 \x03(\tR\bproblems\"\x8d\x01\n" +
+	"\bproblems\x18\x02 \x03(\tR\bproblems\"\xb2\x01\n" +
 	"\bPackInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x16\n" +
 	"\x06needed\x18\x02 \x01(\bR\x06needed\x12\x19\n" +
 	"\bmin_size\x18\x03 \x01(\x03R\aminSize\x12\x16\n" +
 	"\x06stored\x18\x04 \x01(\bR\x06stored\x12\x12\n" +
 	"\x04size\x18\x05 \x01(\x03R\x04size\x12\x12\n" +
-	"\x04etag\x18\x06 \x01(\tR\x04etag\"\x8b\x01\n" +
+	"\x04etag\x18\x06 \x01(\tR\x04etag\x12#\n" +
+	"\rstorage_class\x18\a \x01(\tR\fstorageClass\"\x8b\x01\n" +
 	"\aPackSum\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04size\x18\x02 \x01(\x03R\x04size\x12\x16\n" +

@@ -119,6 +119,9 @@ message InitRepositoryResponse {
   // is unusual, and from an agent that predates these fields.
   int32 chunk_kib = 3;
   int32 pack_mib = 4;
+  // S3 only: the storage class of its data packs, whatever was asked for. Empty
+  // for Standard.
+  string data_class = 5;
 }
 
 message Retention {
@@ -618,6 +621,10 @@ message TrafficMonth {
   // Requests, on S3 only. Writes are uploads and listings.
   int64 writes = 4;
   int64 reads = 5;
+  // The part of those that was data packs.
+  int64 pack_down = 6;
+  int64 pack_writes = 7;
+  int64 pack_reads = 8;
 }
 
 message TakePackRecordsRequest {
@@ -670,6 +677,7 @@ message PackInfo {
   bool stored = 4;
   int64 size = 5;
   string etag = 6;    // S3 only
+  string storage_class = 7; // S3 only, empty when the provider does not say
 }
 
 message PackSum {

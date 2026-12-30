@@ -20,6 +20,7 @@
       <span class="tag muted">{{.Config.Kind}}</span>
       {{if .Config.ECC}}<span class="tag ok" title="Reed-Solomon error correction (bitrot protection)">ECC</span>{{end}}
       {{with .Config.SizesText}}<span class="tag muted" title="Chosen when the repository was created">{{.}}</span>{{end}}
+      {{with .Class}}<span class="tag muted" title="The storage class of its data files. Folder listings and the index are in Standard. Chosen when the repository was created">Data in {{.}}</span>{{end}}
       {{if .InitializedAt.IsZero}}<span class="tag warn">not initialized</span>{{end}}
       {{if .Wiping}}<span class="tag running">wiping…</span>{{end}}
       {{if and (not .InitializedAt.IsZero) (not .Wiping)}}<a class="repo-edit" href="/repositories/{{.ID}}/edit">Edit…</a>{{end}}
@@ -131,7 +132,7 @@
             <input name="confirm" placeholder="{{.Name}}" autocomplete="off"> <button class="plain" type="submit">Remove</button>
           </form>
           <form method="post" action="/repositories/{{.ID}}/wipe">
-            <p class="hint"><strong>Wipe all its data.</strong> Deletes every backup in this repository from storage and cannot be undone. Space is freed at once. Pick an agent that can reach the storage.</p>
+            <p class="hint"><strong>Wipe all its data.</strong> Deletes every backup in this repository from storage and cannot be undone. Space is freed at once. Pick an agent that can reach the storage.{{if .Class}} <span class="warn">The provider may still charge for files younger than the shortest time of {{.Class}}.</span>{{end}}</p>
             <select name="agent">{{range $.Agents}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{if .ServerOK}}<option value="server">the server</option>{{end}}</select>
             <input name="confirm" placeholder="{{.Name}}" autocomplete="off"> <button class="plain" type="submit">Wipe</button>
           </form>
@@ -203,6 +204,13 @@
         <label>Access key ID <input name="s3_access_key" value="{{.Form.Get "s3_access_key"}}"></label>
         <label>Secret access key <input name="s3_secret" type="password" autocomplete="off"></label>
         <label class="check wide"><input type="checkbox" name="s3_insecure" {{if .Form.Get "s3_insecure"}}checked{{end}}> Plain HTTP (local test server only)</label>
+        <label class="wide">Storage class of the data (can't be changed later)
+          <select name="s3_class">{{$class := .Form.Get "s3_class"}}<option value="">Standard (default)</option>
+            {{range .Providers}}{{if .Classes}}{{$cur := .Prices.Currency}}<optgroup label="{{.Name}}" data-hosts="{{.Pattern}}">{{range .Classes}}<option value="{{.ID}}" {{if eq .ID $class}}selected{{end}}>{{.Text $cur}}</option>{{end}}</optgroup>{{end}}{{end}}
+            <option value="other" {{if eq $class "other"}}selected{{end}}>Another provider's class, entered below</option></select></label>
+        <label class="wide" data-other>Name of the class <input name="s3_class_other" value="{{.Form.Get "s3_class_other"}}" placeholder="STANDARD_IA"></label>
+        {{range .Providers}}{{if and .Pattern (not .Classes)}}<span hidden data-hosts="{{.Pattern}}"></span>{{end}}{{end}}
+        <p class="hint wide">Another class costs less to store in, and more to read back. Only the data files go there; folder listings and the index stay in Standard, so browsing and Verify cost the same. Such a repository keeps some deleted data longer, because tidying it up would mean paying to read it. The class is tried with a small file first, and nothing is created if the provider does not apply it. Classes that take hours to read are not supported.</p>
       </fieldset>
 
       <fieldset>
@@ -241,6 +249,29 @@
       });
     }
     if (agent) { agent.addEventListener("change", fill); fill(); }
+  })();
+  // Offer only the storage classes of the provider in the endpoint. The server
+  // checks the choice again.
+  (function () {
+    var f = document.querySelector('form[action="/repositories"]');
+    var sel = f && f.querySelector("[name=s3_class]"), end = f && f.querySelector("[name=s3_endpoint]");
+    if (!sel || !end) return;
+    var known = Array.from(f.querySelectorAll("[data-hosts]")), other = f.querySelector("[data-other]");
+    var otherOption = sel.querySelector('option[value="other"]');
+    function show() {
+      var host = end.value.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[:\/].*$/, "");
+      var match = known.filter(function (el) { return new RegExp(el.dataset.hosts, "i").test(host); });
+      sel.querySelectorAll("optgroup").forEach(function (g) { g.hidden = g.disabled = match.indexOf(g) < 0; });
+      otherOption.hidden = otherOption.disabled = host === "" || match.length > 0;
+      var now = sel.selectedOptions[0];
+      if (now && (now.disabled || now.parentNode.disabled)) {
+        var same = Array.from(sel.options).find(function (o) { return o.value === now.value && !o.disabled && !o.parentNode.disabled; });
+        sel.value = "";
+        if (same) same.selected = true;
+      }
+      other.style.display = sel.value === "other" ? "" : "none";
+    }
+    end.addEventListener("input", show); sel.addEventListener("change", show); show();
   })();
   </script>
 {{template "bottom" .}}{{end}}

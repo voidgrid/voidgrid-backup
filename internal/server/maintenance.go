@@ -178,6 +178,9 @@ func (c *Controller) runMaintenance(ctx context.Context, repo catalog.Repository
 	tried := map[string]bool{}
 	for range 3 {
 		tried[agent.ID] = true
+		if err := c.requireClasses(ctx, agent, repo.Config); err != nil {
+			return agent.ID, queued, err
+		}
 		resp, err := withAgent(c, agent, maintTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.MaintainResponse, error) {
 			return cl.Maintain(ctx, &agentpb.MaintainRequest{Repository: toProtoRepo(repo, agent.ID)})
 		})

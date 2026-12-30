@@ -68,7 +68,7 @@ func (e *Engine) BackupVM(ctx context.Context, r Repo, hv virt.Hypervisor, spec 
 	res := e.backupVM(ctx, rep, hv, spec, keep)
 	res.Timings.Open = opened
 	t0 = time.Now()
-	err = e.maintain(ctx, rep)
+	err = e.maintain(ctx, rep, r.Config)
 	res.Timings.Maintenance = time.Since(t0)
 	if err != nil {
 		res.Warnings = append(res.Warnings, "repository maintenance: "+err.Error())

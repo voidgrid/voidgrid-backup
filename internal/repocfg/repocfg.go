@@ -63,6 +63,10 @@ type S3 struct {
 	AccessKeyID     string `json:"access_key_id"`
 	SecretAccessKey string `json:"secret_access_key,omitempty"`
 	Insecure        bool   `json:"insecure,omitempty"` // plain HTTP, for a local test server
+	// DataClass is the storage class of the data packs, "" for the provider's
+	// Standard. It is chosen when the repository is created; what counts from
+	// then on is the file Kopia reads beside the repository.
+	DataClass string `json:"data_class,omitempty"`
 }
 
 // Filesystem is a directory on the agent host (local disk or a mount).
@@ -91,6 +95,9 @@ func (c Config) Validate() error {
 		s := c.S3
 		if s == nil || s.Endpoint == "" || s.Bucket == "" || s.AccessKeyID == "" || s.SecretAccessKey == "" {
 			return errors.New("s3 needs endpoint, bucket, access key ID and secret key")
+		}
+		if s.DataClass != "" && !classID.MatchString(s.DataClass) {
+			return fmt.Errorf("%q is not a storage class: use the provider's name for it, such as STANDARD_IA", s.DataClass)
 		}
 	case KindFilesystem:
 		if c.Filesystem == nil || !path.IsAbs(c.Filesystem.Path) {
@@ -211,13 +218,19 @@ func (c Config) ForServer() (Config, error) {
 // Fingerprint changes whenever the storage settings change, so agents can
 // drop a stale local connection. It ignores the server-only path and the
 // per-agent key table (an agent fingerprints the config it was sent), and the
-// sizes and the path over SSH, which do not change how Kopia connects.
+// sizes, the storage class and the path over SSH, which do not change how Kopia
+// connects.
 func (c Config) Fingerprint() string {
 	c.ChunkKiB, c.PackMiB = 0, 0
 	if c.SFTP != nil {
 		s := *c.SFTP
 		s.ShellPath = ""
 		c.SFTP = &s
+	}
+	if c.S3 != nil {
+		s := *c.S3
+		s.DataClass = ""
+		c.S3 = &s
 	}
 	b, _ := json.Marshal(c.ForAgent(""))
 	sum := sha256.Sum256(b)

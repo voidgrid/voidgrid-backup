@@ -138,7 +138,8 @@ func (e *Engine) Wipe(ctx context.Context, r Repo) (blobs, bytes int64, err erro
 	if left := listed - len(all); left > 0 {
 		slog.Warn("repository wipe: left what is not this repository's", "repo", r.ID, "objects", left)
 	}
-	// The format blob goes last, once every other blob is gone.
+	// The format blob goes last, once every other blob is gone, and the class
+	// file just before it: as long as there is a repository it says how.
 	var formatBlobs []blob.Metadata
 	rest := all[:0:0]
 	for _, bm := range all {
@@ -155,6 +156,13 @@ func (e *Engine) Wipe(ctx context.Context, r Repo) (blobs, bytes int64, err erro
 			slog.Info("repository wipe progress", "repo", r.ID, "deleted", n, "of", len(all))
 		}
 	})
+	// Kopia leaves the class file out of its listings. It is ours when the
+	// repository was made with a class.
+	if err == nil && r.Config.DataClass() != "" {
+		if err = st.DeleteBlob(ctx, classFile); errors.Is(err, blob.ErrBlobNotFound) {
+			err = nil
+		}
+	}
 	if err == nil {
 		err = deleteBlobs(ctx, st, formatBlobs, 1, func(bm blob.Metadata) {
 			size.Add(bm.Length)
@@ -284,9 +292,13 @@ func (e *Engine) Maintain(ctx context.Context, r Repo) (ran bool, owner string, 
 	if err := claimMaintenance(ctx, rep); err != nil {
 		return false, "", err
 	}
+	safety, err := maintenanceSafety(ctx, dr, r.Config)
+	if err != nil {
+		return false, "", err
+	}
 	err = repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "voidgrid-backup:maintenance"},
 		func(ctx context.Context, dw repo.DirectRepositoryWriter) error {
-			return snapshotmaintenance.Run(ctx, dw, maintenance.ModeFull, false, maintenance.SafetyFull)
+			return snapshotmaintenance.Run(ctx, dw, maintenance.ModeFull, false, safety)
 		})
 	var notOwner maintenance.NotOwnedError
 	if errors.As(err, &notOwner) {

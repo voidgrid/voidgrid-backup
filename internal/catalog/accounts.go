@@ -118,27 +118,28 @@ func (c *Catalog) RepositoryAccount(ctx context.Context, repoID string) (Storage
 // SaveTraffic records what source has counted for a repository in a month
 // since its start epoch. Saving a count again changes nothing, and one of a
 // repository that is gone is dropped.
-func (c *Catalog) SaveTraffic(ctx context.Context, repoID, month, source, epoch string, u costs.Usage) error {
-	_, err := c.db.ExecContext(ctx, `INSERT INTO storage_traffic (repository_id, month, source, epoch, down, writes, reads)
-		SELECT id, ?, ?, ?, ?, ?, ? FROM repositories WHERE id = ?
+func (c *Catalog) SaveTraffic(ctx context.Context, repoID, month, source, epoch string, u costs.Traffic) error {
+	_, err := c.db.ExecContext(ctx, `INSERT INTO storage_traffic (repository_id, month, source, epoch, down, writes, reads, pack_down, pack_writes, pack_reads)
+		SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM repositories WHERE id = ?
 		ON CONFLICT (repository_id, month, source, epoch) DO UPDATE SET down = max(down, excluded.down),
-			writes = max(writes, excluded.writes), reads = max(reads, excluded.reads)`,
-		month, source, epoch, u.Down, u.Writes, u.Reads, repoID)
+			writes = max(writes, excluded.writes), reads = max(reads, excluded.reads), pack_down = max(pack_down, excluded.pack_down),
+			pack_writes = max(pack_writes, excluded.pack_writes), pack_reads = max(pack_reads, excluded.pack_reads)`,
+		month, source, epoch, u.Down, u.Writes, u.Reads, u.Packs.Down, u.Packs.Writes, u.Packs.Reads, repoID)
 	return err
 }
 
 // Traffic is what was used of each repository in a month, by its ID.
-func (c *Catalog) Traffic(ctx context.Context, month string) (map[string]costs.Usage, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT repository_id, down, writes, reads FROM storage_traffic WHERE month = ?`, month)
+func (c *Catalog) Traffic(ctx context.Context, month string) (map[string]costs.Traffic, error) {
+	rows, err := c.db.QueryContext(ctx, `SELECT repository_id, down, writes, reads, pack_down, pack_writes, pack_reads FROM storage_traffic WHERE month = ?`, month)
 	if err != nil {
 		return nil, err
 	}
 	defer tidy.CloseWarn("rows", rows)
-	out := map[string]costs.Usage{}
+	out := map[string]costs.Traffic{}
 	for rows.Next() {
 		var id string
-		var u costs.Usage
-		if err := rows.Scan(&id, &u.Down, &u.Writes, &u.Reads); err != nil {
+		var u costs.Traffic
+		if err := rows.Scan(&id, &u.Down, &u.Writes, &u.Reads, &u.Packs.Down, &u.Packs.Writes, &u.Packs.Reads); err != nil {
 			return nil, err
 		}
 		out[id] = out[id].Add(u)

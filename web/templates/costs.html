@@ -28,6 +28,7 @@
           <div class="muted">{{with .Space.Last}}measured {{when .At}}{{else}}not measured yet{{end}} <form method="post" action="/costs/measure" class="inline"><input type="hidden" name="account" value="{{.ID}}"><button class="plain" type="submit">Measure</button></form></div>
           {{with .Space.Failure}}<div class="{{if $a.Space.Late}}bad{{else}}warn{{end}}">The last try failed: {{.}}</div>{{end}}</dd></div>
       <div><dt>This app's repositories</dt><dd>{{bytes .Stored}}{{if .Other}} <div class="muted">and {{bytes .Other}} of something else</div>{{end}}
+        {{range .InClass}}{{if .Stored}}<div class="muted">of that {{bytes .Stored}} in {{.Name}}</div>{{end}}{{end}}
         {{if .Unmeasured}}<div class="warn">without {{join .Unmeasured ", "}}: not measured yet</div>{{end}}</dd></div>
       {{if .Space.HasBudget}}<div><dt>Budget this month</dt><dd>{{if .Space.Spent.Known}}<span class="{{if eq .Space.BudgetLevel 2}}bad{{else if eq .Space.BudgetLevel 1}}warn{{end}}">{{.Space.Spent.Text .Prices.Currency}} of {{.Space.Budget.Text .Prices.Currency}}, {{printf "%.0f" .Space.BudgetPercent}}%</span>{{else}}<span class="warn">cannot be checked: {{join .Space.Spent.Missing ", "}} is not known</span>{{end}}</dd></div>{{end}}
       <div><dt>Storage per month</dt><dd>{{if eq .Prices.Kind "none"}}<span class="muted">no provider charge</span>{{else}}{{.Month}}{{end}}</dd></div>
@@ -37,6 +38,7 @@
     <div class="repo-agents"><span class="muted">Repositories</span> {{range .Repos}}<span class="chip">{{.Name}}
       <form method="post" action="/costs/assign" class="inline"><input type="hidden" name="repo" value="{{.ID}}"><input type="hidden" name="account" value=""><button class="plain" type="submit">Take off</button></form></span>{{else}}<span class="muted">none</span>{{end}}</div>
     {{if .Prices.MinDays}}<div class="hint repo-note">Files deleted within {{.Prices.MinDays}} days are still charged for. That is not in the estimate.</div>{{end}}
+    {{range .InClass}}{{if .MinDays}}<div class="hint repo-note">{{.Name}}: files deleted within {{.MinDays}} days are still charged for. That is not in the estimate.</div>{{end}}{{end}}
     {{if .Prices.Notes}}<div class="hint repo-note" style="white-space:pre-line">{{.Prices.Notes}}</div>{{end}}
     <div class="hint repo-note">{{if .Prices.Checked}}Prices read {{.Prices.Checked}}; they may have changed since.{{end}} {{if .Prices.URL}}<a href="{{.Prices.URL}}" target="_blank" rel="noopener noreferrer">Price page</a>{{end}}</div>
     <details class="repo-more"><summary class="muted">Delete…</summary>
@@ -99,6 +101,13 @@
         <label>Price per million read requests <span class="muted">(S3 only)</span> <input name="reads" inputmode="decimal" value="{{$f.Get "reads"}}"></label>
         <label>Free of those per month <input name="free_reads" inputmode="numeric" value="{{$f.Get "free_reads"}}"></label>
       </fieldset>
+      {{range .Classes}}<fieldset><legend>Storage class {{.Name}}</legend><input type="hidden" name="class" value="{{.Class}}">
+        <label>Price per GB per month <input name="class_storage_{{.Class}}" inputmode="decimal" value="{{$f.Get (printf "class_storage_%s" .Class)}}"></label>
+        <label>Price per GB read back <input name="class_retrieval_{{.Class}}" inputmode="decimal" value="{{$f.Get (printf "class_retrieval_%s" .Class)}}"></label>
+        <label>Price per million uploads <input name="class_writes_{{.Class}}" inputmode="decimal" value="{{$f.Get (printf "class_writes_%s" .Class)}}"></label>
+        <label>Price per million read requests <input name="class_reads_{{.Class}}" inputmode="decimal" value="{{$f.Get (printf "class_reads_%s" .Class)}}"></label>
+        <label>Shortest time charged for, days <input name="class_min_days_{{.Class}}" inputmode="numeric" value="{{$f.Get (printf "class_min_days_%s" .Class)}}"></label>
+      </fieldset>{{end}}
       <fieldset><legend>Limits: warnings only, nothing is blocked</legend>
         <label>Size limit, GB <input name="size_gb" inputmode="numeric" value="{{$f.Get "size_gb"}}" placeholder="the plan size, or what the storage reports"></label>
         <label>Space used <select name="source"><option value="">choose by itself</option><option value="server" {{if eq ($f.Get "source") "server"}}selected{{end}}>as the storage reports it</option><option value="ours" {{if eq ($f.Get "source") "ours"}}selected{{end}}>only this app's repositories</option></select></label>

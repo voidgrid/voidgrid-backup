@@ -291,7 +291,28 @@ func (e *Engine) Init(ctx context.Context, r Repo) (res InitResult, err error) {
 	if err != nil {
 		return res, err
 	}
-	defer tidy.CloseCtx(ctx, "storage", st)
+	defer func() { tidy.CloseCtx(ctx, "storage", st) }()
+	if s := r.Config.S3; s != nil {
+		class, there, undo, err := prepareClass(ctx, st, *s)
+		if err != nil {
+			return res, err
+		}
+		res.DataClass = class
+		if !there {
+			defer func() {
+				if !res.Created {
+					undo()
+				}
+			}()
+			// Kopia reads the class file only when it opens a storage.
+			again, err := storage(ctx, r.Config, true)
+			if err != nil {
+				return res, err
+			}
+			tidy.CloseCtx(ctx, "storage", st)
+			st = again
+		}
+	}
 
 	opts := &repo.NewRepositoryOptions{}
 	if r.Config.ECC {
@@ -340,7 +361,7 @@ func (e *Engine) Backup(ctx context.Context, r Repo, paths, excludes []string, k
 		results[0].Timings.Open = opened
 	}
 	t0 = time.Now()
-	err = e.maintain(ctx, rep)
+	err = e.maintain(ctx, rep, r.Config)
 	if len(results) > 0 {
 		results[0].Timings.Maintenance = time.Since(t0)
 		if err != nil {
@@ -487,7 +508,7 @@ func (e *Engine) takeSnapshot(ctx context.Context, rep repo.Repository, si snaps
 // collection). Only the repository's maintenance owner does it: the agent
 // that created the repository, or the first agent to back up to a
 // repository that has no owner yet. Other agents skip it.
-func (e *Engine) maintain(ctx context.Context, rep repo.Repository) error {
+func (e *Engine) maintain(ctx context.Context, rep repo.Repository, c repocfg.Config) error {
 	dr, ok := rep.(repo.DirectRepository)
 	if !ok {
 		return nil
@@ -495,9 +516,13 @@ func (e *Engine) maintain(ctx context.Context, rep repo.Repository) error {
 	if err := claimMaintenance(ctx, rep); err != nil {
 		return err
 	}
-	err := repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "voidgrid-backup:maintenance"},
+	safety, err := maintenanceSafety(ctx, dr, c)
+	if err != nil {
+		return err
+	}
+	err = repo.DirectWriteSession(ctx, dr, repo.WriteSessionOptions{Purpose: "voidgrid-backup:maintenance"},
 		func(ctx context.Context, dw repo.DirectRepositoryWriter) error {
-			return snapshotmaintenance.Run(ctx, dw, maintenance.ModeAuto, false, maintenance.SafetyFull)
+			return snapshotmaintenance.Run(ctx, dw, maintenance.ModeAuto, false, safety)
 		})
 	var notOwner maintenance.NotOwnedError
 	if errors.As(err, &notOwner) {
