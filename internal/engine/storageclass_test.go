@@ -132,16 +132,18 @@ func TestClassIsTriedFirst(t *testing.T) {
 		inStat bool
 		want   string
 	}{
-		"ignored":     {"STANDARD_IA", as("STANDARD", nil), true, "in the class STANDARD instead"},
-		"silent":      {"STANDARD_IA", as("", nil), false, "does not say"},
-		"other":       {"STANDARD_IA", as("ONEZONE_IA", nil), true, "in the class ONEZONE_IA instead"},
-		"refused":     {"STANDARD_IA", as("", errors.New("no such class")), true, "refused a test file"},
-		"takes hours": {"DEEP_ARCHIVE", nil, true, "requested back"},
-		"in listing":  {"STANDARD_IA", nil, false, ""},
-		"in stat":     {"STANDARD_IA", nil, true, ""},
+		"ignored":      {"STANDARD_IA", as("STANDARD", nil), true, "in the class STANDARD instead"},
+		"silent":       {"STANDARD_IA", as("", nil), false, "does not say"},
+		"other":        {"STANDARD_IA", as("ONEZONE_IA", nil), true, "in the class ONEZONE_IA instead"},
+		"refused":      {"STANDARD_IA", as("", errors.New("no such class")), true, "refused a test file"},
+		"takes hours":  {"DEEP_ARCHIVE", nil, true, "requested back"},
+		"by behaviour": {"SLOW", nil, true, "requested back"},
+		"in listing":   {"STANDARD_IA", nil, false, ""},
+		"in stat":      {"STANDARD_IA", nil, true, ""},
 	} {
 		s := s3test.Start(t, s3test.MD5)
 		s.SetClass(tc.f, tc.inStat)
+		s.SetArchive("SLOW")
 		_, err := newEngine(t, "h").Init(ctx, classRepo(s, tc.class))
 		if tc.want == "" {
 			if err != nil {

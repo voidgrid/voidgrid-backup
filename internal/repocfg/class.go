@@ -35,12 +35,17 @@ func (c Config) WithDataClass(class string) Config {
 	return c
 }
 
-// CheckInstant refuses the classes whose files cannot be read until they are
-// requested back, which takes hours: a restore from them would fail. Every
-// provider that has these classes uses these names for them.
+// CheckInstant refuses the archive classes, whose files cannot be read until
+// they are requested back, which takes hours. Kopia does not work with them.
+// Every known provider that has such classes uses these names for them.
 func CheckInstant(class string) error {
 	if c := CleanClass(class); c == "GLACIER" || c == "DEEP_ARCHIVE" {
-		return fmt.Errorf("files in the class %s cannot be read until they are requested back, which takes hours; this version cannot restore from it", c)
+		return Archive(c)
 	}
 	return nil
+}
+
+// Archive is the error for a class whose files cannot be read at once.
+func Archive(class string) error {
+	return fmt.Errorf("files in the class %s cannot be read until they are requested back, which can take hours, and Kopia does not work with such classes; choose one that can be read at once", class)
 }

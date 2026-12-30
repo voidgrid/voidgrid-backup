@@ -210,7 +210,7 @@
             <option value="other" {{if eq $class "other"}}selected{{end}}>Another provider's class, entered below</option></select></label>
         <label class="wide" data-other>Name of the class <input name="s3_class_other" value="{{.Form.Get "s3_class_other"}}" placeholder="STANDARD_IA"></label>
         {{range .Providers}}{{if and .Pattern (not .Classes)}}<span hidden data-hosts="{{.Pattern}}"></span>{{end}}{{end}}
-        <p class="hint wide">Another class costs less to store in, and more to read back. Only the data files go there; folder listings and the index stay in Standard, so browsing and Verify cost the same. Such a repository keeps some deleted data longer, because tidying it up would mean paying to read it. The class is tried with a small file first, and nothing is created if the provider does not apply it. Classes that take hours to read are not supported.</p>
+        <p class="hint wide">Another class costs less to store in, and more to read back. Only the data files go there; folder listings and the index stay in Standard, so browsing and Verify cost the same. Such a repository keeps some deleted data longer, because tidying it up would mean paying to read it. The class is tried with a small file first, and nothing is created if the provider does not apply it or the file cannot be read back at once. Archive classes, which take hours to read, are not supported, because Kopia does not work with them.</p>
       </fieldset>
 
       <fieldset>

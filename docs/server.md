@@ -470,9 +470,10 @@ How it works, and why:
   mix, or mean paying to read and upload everything again. To change class, add a
   repository and make it a [further target](#several-targets) of your jobs.
 - **The class is tried first.** A small file is uploaded in the class, looked up
-  and deleted. If it did not end up there, nothing is created. *Why:* some
-  providers ignore a class they do not have without an error, and you would only
-  notice on the bill.
+  read back and deleted. If it is not in that class, or cannot be read at once,
+  nothing is created. *Why:* some providers ignore a class they do not have without
+  an error, and you would only notice on the bill. And a class that cannot be read
+  at once would only show in a restore.
 - **Maintenance does not rewrite packs.** In a Standard repository it reads packs
   that are mostly empty and joins them into new ones. Here it never does. *Why:*
   that means paying to read the data, to upload it, and for deleting the old
@@ -488,9 +489,8 @@ How it works, and why:
 - **Verify compares checksums,** as on all S3 storage. *Why:* the listing has all
   it needs and costs under a cent per TB in every class. **Read all data** and
   restores do read the class and show what that costs first.
-- **Classes that take hours to read** (`GLACIER`, `DEEP_ARCHIVE`) are refused.
-  *Why:* their files have to be requested back before they can be read. A restore
-  would fail in the middle.
+- **Archive classes** (`GLACIER`, `DEEP_ARCHIVE`) are refused. See
+  [below](#archive-classes).
 - **An agent older than this** is refused for these repositories, and only for
   these. *Why:* its maintenance would rewrite packs and cost you money. It cannot
   tell the server that a repository it connects to has a class, so update an agent
@@ -504,11 +504,39 @@ backup uses is affected. Wiping such a repository can also be charged.
 **If `.storageconfig` is deleted,** new packs go to Standard. Nothing is
 lost, but storing them costs more. Verify says how many
 data packs are not in the class they should be in. A lifecycle rule in the bucket
-can cause the same. Do not let one move packs to a class that takes hours to read.
+can cause the same. Do not let one move packs to an archive class: restores from
+them would fail.
 
 **Google Cloud Storage** is not in the list. *Why:* its documentation has its own
 header for the class, not the one Kopia sends, so it is likely to be refused when
 the class is tried.
+
+##### Archive classes
+
+Files in an archive class cannot be read until they are requested back, which can
+take up to 48 hours. That covers Glacier Flexible Retrieval and Glacier Deep
+Archive on AWS, Archive on Tigris, Cold Archive on OVHcloud and Glacier on
+Scaleway. This app does not support them, on purpose:
+
+- **Kopia does not work with them.** Its documentation says: "Kopia will not work
+  with archive storage classes that provide delayed access to your files"
+  ([Using Different Storage Classes](https://kopia.io/docs/advanced/storage-tiers/)).
+  Backups would seem fine, and the restore is what fails.
+- **It would make a restore harder** at the moment you need it most: request the
+  data, wait, and finish before the readable copies expire.
+- **The saving is small.** For 1 TB on AWS, at the prices read on 2026-12-29:
+
+  | Class | Per month | Wait before a restore |
+  | --- | --- | --- |
+  | Glacier Instant Retrieval (supported) | $3.73 | None |
+  | Glacier Flexible Retrieval | $3.35 | 3 to 12 hours |
+  | Glacier Deep Archive | $0.92 | 12 to 48 hours |
+
+Use an instant class instead, such as Glacier Instant Retrieval on AWS or Archive
+Instant Retrieval on Tigris. A class with another name is caught by the test file
+when a repository is created, but not when you connect to one made elsewhere.
+
+##### Not tested on a real provider
 
 None of this has been used on a real provider yet, only on a test server. The
 check at creation is there for that reason too.

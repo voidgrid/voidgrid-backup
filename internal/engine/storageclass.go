@@ -20,6 +20,7 @@ import (
 	"github.com/minio/minio-go/v7"
 
 	"github.com/voidgrid/voidgrid-backup/internal/repocfg"
+	"github.com/voidgrid/voidgrid-backup/internal/tidy"
 )
 
 // classFile is the file beside a repository on S3 that tells Kopia which
@@ -159,6 +160,8 @@ func className(class string) string {
 
 // tryClass uploads a small file in a class and looks where it ended up. Some
 // providers ignore a class they do not have, which would only show on the bill.
+// Then it is read back: a class that does not allow that at once is no use for
+// a restore, whatever its name is.
 func tryClass(ctx context.Context, c repocfg.S3, class string) (err error) {
 	cli, err := s3Client(c)
 	if err != nil {
@@ -173,7 +176,7 @@ func tryClass(ctx context.Context, c repocfg.S3, class string) (err error) {
 			err = fmt.Errorf("remove the test file %s: %w", key, rerr)
 		}
 	}()
-	trafficFrom(ctx).add(0, 2, 1)
+	trafficFrom(ctx).add(int64(len(body)), 2, 2)
 	if _, err := cli.PutObject(ctx, c.Bucket, key, bytes.NewReader(body), int64(len(body)),
 		minio.PutObjectOptions{StorageClass: class, DisableMultipart: true, SendContentMd5: true}); err != nil {
 		return fmt.Errorf("the storage refused a test file in the class %s: %w", class, err)
@@ -193,9 +196,28 @@ func tryClass(ctx context.Context, c repocfg.S3, class string) (err error) {
 	}
 	switch got {
 	case class:
-		return nil
+		return readBack(ctx, cli, c.Bucket, key, class, body)
 	case "":
 		return fmt.Errorf("the storage does not say which class a file is in, so it probably ignores the class %s; choose Standard", class)
 	}
 	return fmt.Errorf("the storage put a test file in the class %s instead of %s; choose Standard, or a class it has", got, class)
+}
+
+// readBack downloads the test file and compares it.
+func readBack(ctx context.Context, cli *minio.Client, bucket, key, class string, want []byte) error {
+	var got []byte
+	o, err := cli.GetObject(ctx, bucket, key, minio.GetObjectOptions{})
+	if err == nil {
+		defer tidy.Close(o)
+		got, err = io.ReadAll(io.LimitReader(o, int64(len(want))+1))
+	}
+	switch {
+	case minio.ToErrorResponse(err).Code == "InvalidObjectState":
+		return repocfg.Archive(class)
+	case err != nil:
+		return fmt.Errorf("read a test file in the class %s back: %w", class, err)
+	case !bytes.Equal(got, want):
+		return fmt.Errorf("a test file in the class %s came back different", class)
+	}
+	return nil
 }

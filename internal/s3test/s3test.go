@@ -29,7 +29,8 @@ type Server struct {
 	gets    int
 	sent    Requests
 	class   func(asked string) (string, error)
-	stat    bool // answers a stat with the class
+	stat    bool   // answers a stat with the class
+	archive string // the class whose objects cannot be read
 }
 
 // Requests is what clients asked for and got.
@@ -104,6 +105,14 @@ func (s *Server) SetClass(class func(asked string) (string, error), inStat bool)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.class, s.stat = class, inStat
+}
+
+// SetArchive makes the objects in a class unreadable, as an archive's are until
+// they are requested back.
+func (s *Server) SetArchive(class string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.archive = class
 }
 
 // Classes is the class of every object, by key.
@@ -221,6 +230,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.count(Requests{Gets: 1})
 		s.mu.Lock()
 		o, ok := s.objects[key]
+		archived := s.archive
 		if ok && r.Method == http.MethodGet && strings.HasPrefix(key[strings.LastIndex(key, "/")+1:], "p") {
 			s.gets++
 		}
@@ -231,6 +241,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet {
 				_, _ = io.WriteString(w, `<Error><Code>NoSuchKey</Code><Message>no such key</Message></Error>`)
 			}
+			return
+		}
+		if r.Method == http.MethodGet && archived != "" && o.class == archived {
+			w.Header().Set("Content-Type", "application/xml")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `<Error><Code>InvalidObjectState</Code><Message>the object is archived</Message></Error>`)
 			return
 		}
 		w.Header().Set("ETag", `"`+o.etag+`"`)
