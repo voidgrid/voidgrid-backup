@@ -117,6 +117,10 @@ No local Go toolchain is needed: everything runs in containers.
 - `scripts/lint.sh`: golangci-lint (pinned version, config in `.golangci.yml`). The release workflow runs it
   before building, so any finding blocks a release, so fix it in the code: `//nolint` comments are not used,
   and the script fails if one appears.
+- `scripts/vuln.sh`: known vulnerabilities the code can reach (govulncheck). It runs on every push, weekly, and
+  before a release, which it blocks.
+- `scripts/scan-image.sh`: known vulnerabilities in the published `:beta` image (grype). It runs weekly and only
+  reports.
 - `scripts/gen-proto.sh`: regenerate the gRPC code after editing `internal/proto/agent.proto`.
 - `scripts/docker-live-test.sh`: live tests against the local Docker daemon and
   real PostgreSQL, MariaDB and Valkey images (throwaway containers).

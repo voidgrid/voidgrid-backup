@@ -27,6 +27,10 @@ jobs:
       - name: Lint
         run: scripts/lint.sh
 
+      # Known vulnerabilities the code can reach also fail the release.
+      - name: Vulnerabilities
+        run: scripts/vuln.sh
+
       - name: Choose tags
         env:
           TAG: ${{ github.ref_name }}

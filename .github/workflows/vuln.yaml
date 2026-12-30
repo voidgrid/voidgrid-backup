@@ -1,0 +1,34 @@
+name: vuln
+
+# Looks for known vulnerabilities. New ones are published while the code stays
+# the same, so this also runs every week.
+#
+#   code   scripts/vuln.sh, the same check as the release build
+#   image  scripts/scan-image.sh on the published :beta image, weekly only. It
+#          blocks nothing; it fails so that GitHub sends a mail.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays, UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Known vulnerabilities in the code
+        run: scripts/vuln.sh
+
+  image:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Known vulnerabilities in the :beta image
+        run: scripts/scan-image.sh
