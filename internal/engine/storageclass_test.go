@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kopia/kopia/repo/maintenance"
 
@@ -87,6 +88,9 @@ func TestMaintenanceDoesNotRewriteAClass(t *testing.T) {
 		}
 		reads := s.PackReads()
 		fresh := newEngine(t, "h") // without a cache
+		// Kopia counts in whole seconds, and dates a deletion at least one after
+		// the data was written. Maintenance before that would keep the pack.
+		time.Sleep(1100 * time.Millisecond)
 		for i := range 3 {
 			if i == 1 {
 				s.Put("x/.storageconfig", nil) // what the settings say still counts
