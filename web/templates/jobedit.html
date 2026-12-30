@@ -1,7 +1,7 @@
 {{define "jobedit"}}{{template "top" .}}
   {{$job := .Job}}
   <h2>Edit {{$job.Name}}</h2>
-  <p class="hint">Changes apply from the next backup. Existing snapshots are untouched, and the next run only uploads what is new or changed. The agent, repository{{if $job.Stack}}, compose project{{end}}{{if $job.VM}} and VM{{end}} are fixed; create a new job to change them.</p>
+  <p class="hint">Changes apply from the next backup. Existing snapshots are untouched, and the next run only uploads what is new or changed. {{if $job.CopyOf}}This is a further target of another job, so only its schedule and retention are its own. {{end}}The agent, repository{{if $job.Stack}}, compose project{{end}}{{if $job.VM}} and VM{{end}} are fixed; create a new job to change them.</p>
   {{template "jobeditform" .}}
 {{template "bottom" .}}{{end}}
 
@@ -10,9 +10,11 @@
   {{$job := .Job}}
   <div class="card">
     <form class="grid" method="post" action="/jobs/{{$job.ID}}/edit">
-      <label>Job name <input name="name" value="{{$job.Name}}" required></label>
+      {{if $job.CopyOf}}<div class="muted">{{$job.Name}}<br>What it backs up is set on <a href="/jobs/{{$job.CopyOf}}">the main job</a>.</div>
+      {{else}}<label>Job name <input name="name" value="{{$job.Name}}" required></label>{{end}}
       <label>Schedule (cron in {{$.TZ}}, blank = manual only) <input name="schedule" class="mono" value="{{$job.Schedule}}" placeholder="0 3 * * *"></label>
 
+      {{if not $job.CopyOf}}
       {{with $job.Stack}}
       <div class="wide muted">Compose project <span class="mono">{{.Project}}</span> in <span class="mono">{{.WorkingDir}}</span></div>
       {{if $.Mounts}}
@@ -70,6 +72,7 @@
       {{end}}{{end}}
 
       <label class="wide">Excludes, one per line <textarea name="excludes">{{join $job.Excludes "\n"}}</textarea></label>
+      {{end}}
       <div class="keep">
         <label>Keep latest <input name="keep_latest" value="{{$job.Keep.Latest}}"></label>
         <label>Hourly <input name="keep_hourly" value="{{$job.Keep.Hourly}}"></label>

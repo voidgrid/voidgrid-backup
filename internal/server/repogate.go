@@ -19,20 +19,26 @@ type repoGate struct {
 // acquire waits for a free slot on the repository, or for ctx to end. The
 // returned func gives the slot back.
 func (g *repoGate) acquire(ctx context.Context, repoID string) (func(), error) {
-	g.mu.Lock()
-	if g.m == nil {
-		g.m = map[string]chan struct{}{}
-	}
-	ch := g.m[repoID]
-	if ch == nil {
-		ch = make(chan struct{}, repoConcurrency)
-		g.m[repoID] = ch
-	}
-	g.mu.Unlock()
+	ch := g.slots(repoID, repoConcurrency)
 	select {
 	case ch <- struct{}{}:
 		return func() { <-ch }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// slots is the channel of key, which holds n at once.
+func (g *repoGate) slots(key string, n int) chan struct{} {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.m == nil {
+		g.m = map[string]chan struct{}{}
+	}
+	ch := g.m[key]
+	if ch == nil {
+		ch = make(chan struct{}, n)
+		g.m[key] = ch
+	}
+	return ch
 }

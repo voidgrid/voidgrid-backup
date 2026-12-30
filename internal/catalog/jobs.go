@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/voidgrid/voidgrid-backup/internal/repocfg"
@@ -59,6 +60,9 @@ type Job struct {
 	// the pinned snapshot.
 	ArchivedAt      time.Time `json:"archived_at"`
 	ArchiveSnapshot string    `json:"archive_snapshot,omitempty"`
+	// CopyOf is set on a further target of a job: the ID of that job, whose
+	// source it always backs up.
+	CopyOf string `json:"copy_of,omitempty"`
 }
 
 // StackConfig is what a stack job backs up for one compose project.
@@ -231,32 +235,79 @@ func (c *Catalog) AddJob(ctx context.Context, j Job) error {
 	}
 	_, err = c.db.ExecContext(ctx, `INSERT INTO jobs
 		(id, name, kind, agent_id, repository_id, paths, excludes, stack, vm, schedule,
-		 keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, enabled, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, enabled, created_at, copy_of)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		j.ID, j.Name, kind, j.AgentID, j.RepositoryID, paths, excludes, stack, vm, j.Schedule,
 		j.Keep.Latest, j.Keep.Hourly, j.Keep.Daily, j.Keep.Weekly, j.Keep.Monthly, j.Keep.Annual,
-		boolInt(j.Enabled), formatTime(j.CreatedAt))
+		boolInt(j.Enabled), formatTime(j.CreatedAt), j.CopyOf)
 	return err
 }
 
 // UpdateJob rewrites what a job backs up and how: name, paths, excludes, stack
 // or VM config, schedule, retention and enabled. Its identity (id, kind, agent,
-// repository, creation time) is never changed here.
+// repository, creation time) is never changed here. The job's further targets
+// get the same source, and its new name in theirs.
 func (c *Catalog) UpdateJob(ctx context.Context, j Job) error {
 	paths, excludes, stack, vm, err := jobJSON(j)
 	if err != nil {
 		return err
 	}
-	return c.update(ctx, `UPDATE jobs SET name = ?, paths = ?, excludes = ?, stack = ?, vm = ?, schedule = ?,
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tidy.Rollback(tx)
+	if _, err := tx.ExecContext(ctx, `UPDATE jobs SET paths = ?, excludes = ?, stack = ?, vm = ? WHERE copy_of = ?`,
+		paths, excludes, stack, vm, j.ID); err != nil {
+		return err
+	}
+	var was string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM jobs WHERE id = ?`, j.ID).Scan(&was); errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	if was != j.Name {
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET name = ? || substr(name, length(?) + 1)
+			WHERE copy_of = ? AND substr(name, 1, length(?)) = ?`, j.Name, was, j.ID, was, was); err != nil {
+			return fmt.Errorf("rename the job's other targets: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE jobs SET name = ?, paths = ?, excludes = ?, stack = ?, vm = ?, schedule = ?,
 		keep_latest = ?, keep_hourly = ?, keep_daily = ?, keep_weekly = ?, keep_monthly = ?, keep_annual = ?, enabled = ?
 		WHERE id = ?`,
 		j.Name, paths, excludes, stack, vm, j.Schedule,
 		j.Keep.Latest, j.Keep.Hourly, j.Keep.Daily, j.Keep.Weekly, j.Keep.Monthly, j.Keep.Annual,
-		boolInt(j.Enabled), j.ID)
+		boolInt(j.Enabled), j.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// JobCopies lists the further targets of a job.
+func (c *Catalog) JobCopies(ctx context.Context, id string) ([]Job, error) {
+	return scanJobs(c.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE copy_of = ? ORDER BY name`, id))
 }
 
 func (c *Catalog) SetJobEnabled(ctx context.Context, id string, enabled bool) error {
 	return c.update(ctx, `UPDATE jobs SET enabled = ? WHERE id = ?`, boolInt(enabled), id)
+}
+
+// SetJobsArchived is SetJobArchived for several jobs, all or none: snapshots has
+// the pinned snapshot of each.
+func (c *Catalog) SetJobsArchived(ctx context.Context, at time.Time, snapshots map[string]string) error {
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tidy.Rollback(tx)
+	for id, snapshot := range snapshots {
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET archived_at = ?, archive_snapshot = ?, enabled = 0 WHERE id = ?`,
+			formatTime(at), snapshot, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // SetJobArchived marks a job archived with its pinned snapshot and turns its
@@ -277,7 +328,7 @@ func (c *Catalog) DeleteJob(ctx context.Context, id string) error {
 
 const jobCols = `id, name, kind, agent_id, repository_id, paths, excludes, stack, vm, schedule,
 	keep_latest, keep_hourly, keep_daily, keep_weekly, keep_monthly, keep_annual, enabled, created_at,
-	archived_at, archive_snapshot`
+	archived_at, archive_snapshot, copy_of`
 
 func (c *Catalog) Job(ctx context.Context, id string) (Job, error) {
 	return scanJob(c.db.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE id = ?`, id))
@@ -288,7 +339,10 @@ func (c *Catalog) JobByName(ctx context.Context, name string) (Job, error) {
 }
 
 func (c *Catalog) ListJobs(ctx context.Context) ([]Job, error) {
-	rows, err := c.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs ORDER BY name`)
+	return scanJobs(c.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs ORDER BY name`))
+}
+
+func scanJobs(rows *sql.Rows, err error) ([]Job, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +365,7 @@ func scanJob(s scanner) (Job, error) {
 	var archived string
 	err := s.Scan(&j.ID, &j.Name, &j.Kind, &j.AgentID, &j.RepositoryID, &paths, &excludes, &stack, &vm, &j.Schedule,
 		&j.Keep.Latest, &j.Keep.Hourly, &j.Keep.Daily, &j.Keep.Weekly, &j.Keep.Monthly, &j.Keep.Annual,
-		&enabled, &created, &archived, &j.ArchiveSnapshot)
+		&enabled, &created, &archived, &j.ArchiveSnapshot, &j.CopyOf)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -489,4 +543,11 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// LastGoodBackup is a job's latest backup that left a snapshot: one that
+// succeeded, or in which only some files could not be read.
+func (c *Catalog) LastGoodBackup(ctx context.Context, jobID string) (Run, error) {
+	return scanRun(c.db.QueryRowContext(ctx, `SELECT `+runCols+` FROM runs WHERE job_id = ? AND kind = 'backup' AND status IN (?, ?)
+		ORDER BY started_at DESC, id DESC LIMIT 1`, jobID, RunSuccess, RunPartial))
 }

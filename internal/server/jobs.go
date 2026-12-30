@@ -209,6 +209,7 @@ type JobInput struct {
 	Schedule                    string
 	Keep                        catalog.Retention
 	Enabled                     bool
+	copyOf                      string // see AddTarget
 }
 
 // maxKeep is the most snapshots of one kind a job may keep.
@@ -276,6 +277,7 @@ func (c *Controller) AddJob(ctx context.Context, in JobInput) (catalog.Job, erro
 		Keep:         in.Keep,
 		Enabled:      in.Enabled,
 		CreatedAt:    time.Now(),
+		CopyOf:       in.copyOf,
 	}
 	if j.Name == "" {
 		return catalog.Job{}, errors.New("name is required")
@@ -317,14 +319,29 @@ func (c *Controller) AddJob(ctx context.Context, in JobInput) (catalog.Job, erro
 // fixed: they are what the job's snapshots are of, and in must have the shape
 // of the job's kind. A running job is refused, since the edit would apply
 // only from its next run while the current one records against the old config.
+//
+// The job's further targets get the same source. Of such a target only the
+// schedule, retention and enabled change here.
 func (c *Controller) UpdateJob(ctx context.Context, id string, in JobInput) (catalog.Job, error) {
 	if !c.inflight.start(id) {
 		return catalog.Job{}, ErrRunning
 	}
 	defer c.inflight.done(id)
+	copies, err := c.Catalog.JobCopies(ctx, id)
+	if err != nil {
+		return catalog.Job{}, err
+	}
+	release, err := c.holdTargets(copies)
+	if err != nil {
+		return catalog.Job{}, err
+	}
+	defer release()
 	old, err := c.Catalog.Job(ctx, id)
 	if err != nil {
 		return catalog.Job{}, err
+	}
+	if old.CopyOf != "" {
+		in.Name, in.Paths, in.Excludes, in.Stack, in.VM = old.Name, old.Paths, old.Excludes, old.Stack, old.VM
 	}
 	if !old.ArchivedAt.IsZero() {
 		return catalog.Job{}, ErrArchived
@@ -426,19 +443,25 @@ func (c *Controller) RunJob(ctx context.Context, jobID, trigger string) (catalog
 	slog.Info("backup started", "job", job.Name, "trigger", trigger, "agent", agent.Name)
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
-	stopProgress := c.pollAgentProgress(jobID, agent)
-	resp, err := withStorageSlot(rctx, c, repo, func() (*agentpb.BackupResponse, error) {
-		return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {
-			return cl.Backup(ctx, req)
+	release, waited, err := c.takeSource(rctx, job)
+	var resp *agentpb.BackupResponse
+	if err == nil {
+		stopProgress := c.pollAgentProgress(jobID, agent)
+		resp, err = withStorageSlot(rctx, c, repo, func() (*agentpb.BackupResponse, error) {
+			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {
+				return cl.Backup(ctx, req)
+			})
 		})
-	})
-	stopProgress()
+		stopProgress()
+		release()
+	}
 	err = cancelledErr(rctx, err)
+	run.Queued = waited
 	run.FinishedAt = time.Now()
 	if err != nil {
 		run.Status, run.Error = catalog.RunFailed, runError(err)
 	} else {
-		run.Queued = time.Duration(resp.GetQueuedMs()) * time.Millisecond
+		run.Queued += time.Duration(resp.GetQueuedMs()) * time.Millisecond
 		summarizeBackup(&run, resp.GetResults())
 		c.recordSnapshots(context.WithoutCancel(ctx), job, resp.GetResults())
 		c.recordRepoSizes(context.WithoutCancel(ctx), repo, resp)
@@ -673,14 +696,22 @@ func (c *Controller) Restore(ctx context.Context, jobID, onID, snapshotID, path,
 	defer c.setStage(jobID, "")
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
-	resp, err := runOnFrom(rctx, c, agent, repo, runTimeout, func(ctx context.Context, er engine.Repo) (*agentpb.RestoreResponse, error) {
-		st, err := c.Engine.Restore(ctx, er, snapshotID, path, target, overwrite)
-		return restoreResponse(st), err
-	}, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.RestoreResponse, error) {
-		return cl.Restore(ctx, &agentpb.RestoreRequest{
-			Repository: toProtoRepo(repo, agent.ID), SnapshotId: snapshotID, Path: path, Target: target, Overwrite: overwrite,
+	release := func() {}
+	if agent.ID == job.AgentID && overSource(job, target) {
+		release, run.Queued, err = c.takeSource(rctx, job)
+	}
+	var resp *agentpb.RestoreResponse
+	if err == nil {
+		resp, err = runOnFrom(rctx, c, agent, repo, runTimeout, func(ctx context.Context, er engine.Repo) (*agentpb.RestoreResponse, error) {
+			st, err := c.Engine.Restore(ctx, er, snapshotID, path, target, overwrite)
+			return restoreResponse(st), err
+		}, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.RestoreResponse, error) {
+			return cl.Restore(ctx, &agentpb.RestoreRequest{
+				Repository: toProtoRepo(repo, agent.ID), SnapshotId: snapshotID, Path: path, Target: target, Overwrite: overwrite,
+			})
 		})
-	})
+		release()
+	}
 	err = cancelledErr(rctx, err)
 	run.FinishedAt = time.Now()
 	what := "/" + strings.Trim(path, "/")

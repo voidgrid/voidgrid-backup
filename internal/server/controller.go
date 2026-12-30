@@ -69,6 +69,7 @@ type Controller struct {
 	usage    usageCache
 	browse   browseCache
 	gate     repoGate
+	sources  repoGate   // one target of a job at a time; see takeSource
 	cancels  runCancels // the Cancel button for runs in progress
 	conns    connSlots  // simultaneous connections per SFTP host
 	// snapLocks holds a *sync.Mutex per job ID; see snapLock.

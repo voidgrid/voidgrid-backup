@@ -26,100 +26,200 @@ const (
 	verifyFeature      = "verify-checksums"
 )
 
-// Archive backs a stack job's stack up a last time, pins the snapshot and marks the job archived with its schedule off. The
-// stack is left stopped; after any failure it is started again. It blocks
-// until done and records a run.
+// Archive backs a stack job's stack up a last time to every target of the job, pins those snapshots and marks the
+// targets archived with their schedules off, all or none. The stack is left
+// stopped; after any failure it is started again. It blocks until done and
+// records a run on the main job.
 func (c *Controller) Archive(ctx context.Context, jobID string) (catalog.Run, error) {
-	return c.stackOp(ctx, jobID, "", false, "archive", func(rctx context.Context, repo catalog.Repository, agent catalog.Agent, job catalog.Job, run *catalog.Run) (err error) {
-		if !job.ArchivedAt.IsZero() {
-			return errors.New("this stack is already archived")
+	copies, err := c.Catalog.JobCopies(ctx, jobID)
+	if err != nil {
+		return catalog.Run{}, err
+	}
+	release, err := c.holdTargets(copies)
+	if err != nil {
+		return catalog.Run{}, err
+	}
+	defer release()
+	return c.stackOp(ctx, jobID, "", false, "archive", func(rctx context.Context, _ catalog.Repository, agent catalog.Agent, job catalog.Job, run *catalog.Run) error {
+		if job.CopyOf != "" {
+			return errors.New("this is a further target; archive the job it belongs to")
 		}
-		defer c.collectPackRecords(rctx, repo.ID, agent)
-		run.Summary = "archive stack " + job.Stack.Project
-		// Asked first: an older agent would back up and start the stack again.
-		ping, err := withAgentFrom(rctx, c, agent, browseTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.PingResponse, error) {
-			return cl.Ping(ctx, &agentpb.PingRequest{})
-		})
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(ping.GetFeatures(), archiveFeature) {
-			return fmt.Errorf("the agent on %s cannot archive; upgrade this agent first", agent.Name)
-		}
-
-		s := job.Stack
-		req := &agentpb.BackupRequest{
-			OpId:       job.ID,
-			Repository: toProtoRepo(repo, agent.ID), Excludes: job.Excludes, LeaveStopped: true,
-			Stack: &agentpb.StackSpec{Project: s.Project, WorkingDir: s.WorkingDir,
-				Include: s.Include, Exclude: s.Exclude, Dumps: s.Dumps, Quiesce: "stop"},
-			Retention: &agentpb.Retention{
-				KeepLatest: safeint.Int32(job.Keep.Latest), KeepHourly: safeint.Int32(job.Keep.Hourly),
-				KeepDaily: safeint.Int32(job.Keep.Daily), KeepWeekly: safeint.Int32(job.Keep.Weekly),
-				KeepMonthly: safeint.Int32(job.Keep.Monthly), KeepAnnual: safeint.Int32(job.Keep.Annual),
-			},
-		}
-		defer c.setStage(job.ID, "")
-		c.setStage(job.ID, "stopping and backing up")
-		stopProgress := c.pollAgentProgress(job.ID, agent)
-		resp, err := withStorageSlot(rctx, c, repo, func() (*agentpb.BackupResponse, error) {
-			return withAgentFrom(rctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {
-				return cl.Backup(ctx, req)
-			})
-		})
-		stopProgress()
-		if err != nil {
-			return err
-		}
-		c.recordSnapshots(context.WithoutCancel(rctx), job, resp.GetResults())
-		c.recordRepoSizes(context.WithoutCancel(rctx), repo, resp)
-		// From here the stack is stopped; a failure starts it again.
-		defer func() {
-			if err != nil {
-				err = errors.Join(err, c.startContainers(context.WithoutCancel(rctx), agent, resp.GetStoppedContainers()))
-			}
-		}()
-
-		var backup catalog.Run
-		summarizeBackup(&backup, resp.GetResults())
-		if backup.Status != catalog.RunSuccess || len(resp.GetResults()) != 1 {
-			return fmt.Errorf("not archived, the backup did not fully succeed:\n%s", backup.Error)
-		}
-		run.Bytes, run.Files = backup.Bytes, backup.Files
-
-		c.setStage(job.ID, "pinning the snapshot")
-		id, err := c.pinSnapshot(rctx, repo, agent, resp.GetResults()[0].GetSnapshotId(), true)
-		if err != nil {
-			return fmt.Errorf("not archived, the snapshot could not be pinned: %w", err)
-		}
-		if err := c.Catalog.SetJobArchived(context.WithoutCancel(rctx), job.ID, time.Now(), id); err != nil {
-			return err
-		}
-		c.refreshAfterPin(context.WithoutCancel(rctx), job)
-		run.Summary = fmt.Sprintf("archived stack %s as %s: %d files, %s; the stack is left stopped",
-			s.Project, shortID(id), run.Files, HumanBytes(run.Bytes))
-		return nil
+		return c.archiveTargets(rctx, append(copies, job), agent, job, run)
 	})
 }
 
-// Unarchive releases the pin and clears the mark. The schedule stays off.
-func (c *Controller) Unarchive(ctx context.Context, jobID string) error {
-	if !c.inflight.start(jobID) {
-		return ErrRunning
+// archiveTargets does the work of Archive. The main job is the last of targets.
+func (c *Controller) archiveTargets(ctx context.Context, targets []catalog.Job, agent catalog.Agent, job catalog.Job, run *catalog.Run) (err error) {
+	bg := context.WithoutCancel(ctx)
+	repos := make([]catalog.Repository, len(targets))
+	for i, t := range targets {
+		if !t.ArchivedAt.IsZero() {
+			return errors.New("this stack is already archived")
+		}
+		if repos[i], err = c.Catalog.Repository(ctx, t.RepositoryID); err != nil {
+			return err
+		}
 	}
-	defer c.inflight.done(jobID)
-	job, repo, agent, err := c.jobContext(ctx, jobID)
+	defer func() {
+		for _, r := range repos {
+			c.collectPackRecords(ctx, r.ID, agent)
+		}
+	}()
+	run.Summary = "archive stack " + job.Stack.Project
+	// Asked first: an older agent would back up and start the stack again.
+	ping, err := withAgentFrom(ctx, c, agent, browseTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.PingResponse, error) {
+		return cl.Ping(ctx, &agentpb.PingRequest{})
+	})
 	if err != nil {
 		return err
 	}
-	if job.ArchivedAt.IsZero() {
+	if !slices.Contains(ping.GetFeatures(), archiveFeature) {
+		return fmt.Errorf("the agent on %s cannot archive; upgrade this agent first", agent.Name)
+	}
+
+	defer c.setStage(job.ID, "")
+	var stopped []string // containers left stopped by the last backup
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, c.startContainers(bg, agent, stopped))
+		}
+	}()
+	// In what a message says about one target, name it when there are several.
+	where := func(i int) string {
+		if len(targets) == 1 {
+			return ""
+		}
+		return " in " + repos[i].Name
+	}
+	taken := make([]string, len(targets))
+	for i, t := range targets {
+		c.setStage(job.ID, "stopping and backing up"+where(i))
+		// Only the last backup leaves the stack stopped: each one looks for the
+		// databases to dump and the containers to stop among the running ones.
+		resp, err := c.archiveBackup(ctx, t, repos[i], agent, job.ID, i == len(targets)-1)
+		if err != nil && len(targets) > 1 {
+			err = fmt.Errorf("back up%s: %w", where(i), err)
+		}
+		if err != nil {
+			return err
+		}
+		stopped = resp.GetStoppedContainers()
+		c.recordSnapshots(bg, t, resp.GetResults())
+		c.recordRepoSizes(bg, repos[i], resp)
+		var backup catalog.Run
+		summarizeBackup(&backup, resp.GetResults())
+		if backup.Status != catalog.RunSuccess || len(resp.GetResults()) != 1 {
+			return fmt.Errorf("not archived, the backup%s did not fully succeed:\n%s", where(i), backup.Error)
+		}
+		run.Bytes, run.Files = backup.Bytes, backup.Files
+		taken[i] = resp.GetResults()[0].GetSnapshotId()
+	}
+
+	c.setStage(job.ID, "pinning the snapshot")
+	pinned := map[string]string{}
+	defer func() {
+		for i, t := range targets {
+			id, ok := pinned[t.ID]
+			if !ok {
+				continue
+			}
+			if err != nil {
+				if _, uerr := c.pinSnapshot(bg, repos[i], agent, id, false); uerr != nil {
+					err = errors.Join(err, fmt.Errorf("snapshot %s%s stays pinned: %w", shortID(id), where(i), uerr))
+				}
+			}
+			c.refreshAfterPin(bg, t)
+		}
+	}()
+	for i, t := range targets {
+		id, err := c.pinSnapshot(ctx, repos[i], agent, taken[i], true)
+		if err != nil {
+			return fmt.Errorf("not archived, the snapshot%s could not be pinned: %w", where(i), err)
+		}
+		pinned[t.ID] = id
+	}
+	if err := c.Catalog.SetJobsArchived(bg, time.Now(), pinned); err != nil {
+		return err
+	}
+	run.Summary = fmt.Sprintf("archived stack %s as %s: %d files, %s; the stack is left stopped",
+		job.Stack.Project, shortID(pinned[job.ID]), run.Files, HumanBytes(run.Bytes))
+	if n := len(targets); n > 1 {
+		run.Summary += fmt.Sprintf(", and %d targets have a copy", n)
+	}
+	return nil
+}
+
+// archiveBackup takes the last backup of a stack to one target. Its progress is
+// shown on job opID.
+func (c *Controller) archiveBackup(ctx context.Context, t catalog.Job, repo catalog.Repository, agent catalog.Agent, opID string, leaveStopped bool) (*agentpb.BackupResponse, error) {
+	s := t.Stack
+	req := &agentpb.BackupRequest{
+		OpId:       opID,
+		Repository: toProtoRepo(repo, agent.ID), Excludes: t.Excludes, LeaveStopped: leaveStopped,
+		Stack: &agentpb.StackSpec{Project: s.Project, WorkingDir: s.WorkingDir,
+			Include: s.Include, Exclude: s.Exclude, Dumps: s.Dumps, Quiesce: "stop"},
+		Retention: &agentpb.Retention{
+			KeepLatest: safeint.Int32(t.Keep.Latest), KeepHourly: safeint.Int32(t.Keep.Hourly),
+			KeepDaily: safeint.Int32(t.Keep.Daily), KeepWeekly: safeint.Int32(t.Keep.Weekly),
+			KeepMonthly: safeint.Int32(t.Keep.Monthly), KeepAnnual: safeint.Int32(t.Keep.Annual),
+		},
+	}
+	defer c.pollAgentProgress(opID, agent)()
+	return withStorageSlot(ctx, c, repo, func() (*agentpb.BackupResponse, error) {
+		return withAgentFrom(ctx, c, agent, runTimeout, func(ctx context.Context, cl agentpb.AgentClient) (*agentpb.BackupResponse, error) {
+			return cl.Backup(ctx, req)
+		})
+	})
+}
+
+// Unarchive releases the pin and clears the mark of every target of the job.
+// The schedules stay off. When one target fails the others are still released,
+// and it can be run again.
+func (c *Controller) Unarchive(ctx context.Context, jobID string) error {
+	j, err := c.Catalog.Job(ctx, jobID)
+	if err != nil {
+		return err
+	}
+	targets, err := c.jobTargets(ctx, j)
+	if err != nil {
+		return err
+	}
+	release, err := c.holdTargets(targets)
+	if err != nil {
+		return err
+	}
+	defer release()
+	done := false
+	var errs []error
+	for _, t := range targets {
+		job, repo, agent, err := c.jobContext(ctx, t.ID)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if job.ArchivedAt.IsZero() {
+			continue
+		}
+		done = true
+		if err := c.unarchiveTarget(ctx, job, repo, agent); err != nil {
+			if len(targets) > 1 {
+				err = fmt.Errorf("%s: %w", job.Name, err)
+			}
+			errs = append(errs, err)
+		}
+	}
+	if !done && len(errs) == 0 {
 		return errors.New("this job is not archived")
 	}
+	return errors.Join(errs...)
+}
+
+func (c *Controller) unarchiveTarget(ctx context.Context, job catalog.Job, repo catalog.Repository, agent catalog.Agent) error {
 	defer c.collectPackRecords(ctx, repo.ID, agent)
 	if _, err := c.pinSnapshot(ctx, repo, agent, job.ArchiveSnapshot, false); err != nil {
 		return fmt.Errorf("release the snapshot: %w", err)
 	}
-	if err := c.Catalog.SetJobArchived(ctx, jobID, time.Time{}, ""); err != nil {
+	if err := c.Catalog.SetJobArchived(ctx, job.ID, time.Time{}, ""); err != nil {
 		return err
 	}
 	c.refreshAfterPin(context.WithoutCancel(ctx), job)

@@ -122,6 +122,7 @@ func NewHandler(c *Controller) http.Handler {
 	mux.HandleFunc("POST /jobs", u.addJob)
 	mux.HandleFunc("GET /jobs/{id}", u.job)
 	mux.HandleFunc("POST /jobs/{id}/run", u.runJob)
+	mux.HandleFunc("POST /jobs/{id}/targets", u.addTarget)
 	mux.HandleFunc("POST /jobs/{id}/cancel", u.cancelRun)
 	mux.HandleFunc("POST /jobs/{id}/runs/{run}/ack", u.ackRun)
 	mux.HandleFunc("POST /jobs/{id}/schedule", u.setSchedule)
@@ -664,6 +665,7 @@ func repoConfigFromForm(f url.Values) (repocfg.Config, error) {
 type jobRow struct {
 	catalog.Job
 	Agent, Repo string
+	Of          string // the job it is a further target of
 	Last        *catalog.Run
 	Next        time.Time
 	Running     bool
@@ -715,7 +717,9 @@ func (u *ui) renderJobs(w http.ResponseWriter, r *http.Request, code int, p jobs
 	}
 	for _, j := range jobs {
 		if !j.ArchivedAt.IsZero() {
-			p.Archived++
+			if j.CopyOf == "" {
+				p.Archived++
+			}
 			continue
 		}
 		p.Jobs = append(p.Jobs, u.jobRow(ctx, j, p.Agents, p.Repos))
@@ -764,6 +768,11 @@ func (u *ui) jobRow(ctx context.Context, j catalog.Job, agents []catalog.Agent, 
 	for _, rp := range repos {
 		if rp.ID == j.RepositoryID {
 			row.Repo = rp.Name
+		}
+	}
+	if j.CopyOf != "" {
+		if main, err := u.c.Catalog.Job(ctx, j.CopyOf); err == nil {
+			row.Of = main.Name
 		}
 	}
 	if last, err := u.c.Catalog.LastRun(ctx, j.ID, "backup"); err == nil {
@@ -825,6 +834,7 @@ type jobPage struct {
 	// open the repository.
 	AgentDown, ServerOK bool
 	RepoVerifying       bool // its repository is being verified
+	Targets             targetsView
 }
 
 func (u *ui) job(w http.ResponseWriter, r *http.Request) {
@@ -841,6 +851,7 @@ func (u *ui) job(w http.ResponseWriter, r *http.Request) {
 	agents, _ := u.c.Catalog.ListAgents(ctx)
 	repos, _ := u.c.Catalog.ListRepositories(ctx)
 	p := jobPage{base: u.newBase(j.Name, "jobs", r), Job: u.jobRow(ctx, j, agents, repos), RepoVerifying: u.c.IsRunning(repoVerifyKey(j.RepositoryID)), Pricing: u.c.pageCost(ctx, j.RepositoryID)}
+	p.Targets = u.targetsView(ctx, j, agents, repos)
 	if p.Runs, err = u.c.Catalog.ListRuns(ctx, j.ID, 25); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

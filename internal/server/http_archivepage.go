@@ -109,6 +109,10 @@ next:
 			if j.AgentID != agentID || j.Stack == nil || j.Stack.Project != st.GetProject() {
 				continue
 			}
+			if j.CopyOf != "" {
+				v.Copies++
+				continue
+			}
 			if !j.ArchivedAt.IsZero() {
 				continue next
 			}

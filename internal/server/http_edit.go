@@ -54,6 +54,7 @@ func (u *ui) editJob(w http.ResponseWriter, r *http.Request) {
 	}
 	p := editPage{base: u.newBase("Edit "+j.Name, "jobs", r), Job: j, Live: true}
 	switch {
+	case j.CopyOf != "": // its source is the main job's
 	case j.Stack != nil:
 		u.editStackView(r, &p)
 	case j.VM != nil:
@@ -173,6 +174,7 @@ func (u *ui) saveJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case j.CopyOf != "": // UpdateJob keeps its source
 	case j.Stack != nil:
 		in.Stack = stackConfigFromForm(f)
 	case j.VM != nil:

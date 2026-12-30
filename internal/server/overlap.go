@@ -108,6 +108,8 @@ func findClashes(rows []jobRow, now time.Time) map[string][]string {
 		for j := i + 1; j < len(rows); j++ {
 			why := ""
 			switch {
+			case sourceOf(rows[i].Job) == sourceOf(rows[j].Job):
+				continue // targets of one job wait for each other
 			case rows[i].AgentID == rows[j].AgentID:
 				why = "same agent"
 			case rows[i].RepositoryID == rows[j].RepositoryID:

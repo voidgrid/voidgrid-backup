@@ -297,6 +297,7 @@ type costEstimate struct {
 	Above  bool   // over the amount to warn at: it has to be confirmed
 	Limit  string // that amount
 	Micros int64
+	Known  bool
 }
 
 func (p pricing) estimate(op costs.Usage) costEstimate {
@@ -308,7 +309,7 @@ func (p pricing) estimate(op costs.Usage) costEstimate {
 	}
 	prices := p.Account.Prices
 	a := prices.Operation(p.use.Stored, p.use.Used, op)
-	e := costEstimate{Show: true, Micros: a.Micros, Above: prices.Above(a)}
+	e := costEstimate{Show: true, Micros: a.Micros, Known: a.Known(), Above: prices.Above(a)}
 	switch {
 	case !a.Known():
 		e.Text = "Unknown (not entered: " + strings.Join(a.Missing, ", ") + ")"

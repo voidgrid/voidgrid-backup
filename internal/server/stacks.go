@@ -179,7 +179,17 @@ func (c *Controller) jobOp(ctx context.Context, jobID, onID string, inPlace bool
 	}
 	rctx, endRun := c.beginRun(ctx, jobID)
 	defer endRun()
-	err = cancelledErr(rctx, op(rctx, repo, agent, job, &run))
+	err = nil
+	if inPlace || kind != "restore" { // it writes to the source, or stops it
+		var release func()
+		if release, run.Queued, err = c.takeSource(rctx, job); err == nil {
+			defer release()
+		}
+	}
+	if err == nil {
+		err = op(rctx, repo, agent, job, &run)
+	}
+	err = cancelledErr(rctx, err)
 	run.FinishedAt = time.Now()
 	switch {
 	case err != nil:

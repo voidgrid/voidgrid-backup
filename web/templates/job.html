@@ -57,6 +57,58 @@
     </dl>
   </div>
 
+  <div id="job-targets">
+  {{with .Targets}}
+  <h2>Targets</h2>
+  {{if .Error}}<div class="card"><div class="empty err">Could not list the targets: {{.Error}}</div></div>{{end}}
+  {{if .Main}}<p class="hint">This is a further target of <a href="/jobs/{{.Main.ID}}">{{.Main.Name}}</a>: it backs up the same source to another repository. What is backed up is changed there.</p>{{end}}
+  {{if gt (len .Rows) 1}}
+  {{if and $job.ArchivedAt.IsZero (lt .Current 2)}}<p class="warn">{{if .Current}}Only one copy is current.{{else}}No copy is current.{{end}}</p>{{end}}
+  <div class="card">
+    <table>
+      <thead><tr><th>Repository</th><th>Copy</th><th>Newest backup</th><th>Next</th><th>Restoring all of it</th><th></th></tr></thead>
+      <tbody>
+      {{range .Rows}}
+        <tr>
+          <td>{{if eq .ID $job.ID}}<strong>{{.Repo}}</strong> <span class="muted">this page</span>{{else}}<a href="/jobs/{{.ID}}">{{.Repo}}</a>{{end}}</td>
+          <td>{{if .Running}}{{template "runstate" .}}{{else}}<span class="{{if eq .State "current"}}ok{{else if eq .State "out of date"}}warn{{else}}muted{{end}}">{{.State}}</span>{{if .Last}}{{if eq .Last.Status "failed"}} <span class="failed">last backup failed</span>{{end}}{{end}}{{end}}</td>
+          <td>{{with .Newest}}{{when .Start}}{{else}}-{{end}}</td>
+          <td>{{if .Next.IsZero}}-{{else}}{{when .Next}}{{end}}</td>
+          <td>{{if .Newest}}{{if .Cost.Show}}{{.Cost.Text}}{{else}}<span class="muted">no prices entered</span>{{end}}{{else}}-{{end}}</td>
+          <td>{{if .Newest}}<a href="/jobs/{{.ID}}/snapshots/{{.Newest.ID}}">Restore</a>{{if .First}} <span class="ok">· use this one first</span>{{end}}{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+  {{if and .Rows $job.ArchivedAt.IsZero}}
+  <details>
+    <summary class="muted">Add a target…</summary>
+    {{if .Repos}}
+    <p class="hint">Backs up the same source to another repository as well, separately, so damage or a deletion in one does not reach the other. Nothing is copied over: its first backup uploads everything. Targets of one job never run at the same time, and a stack that has to stop is stopped once for each.</p>
+    <div class="card">
+      <form class="grid" method="post" action="/jobs/{{$job.ID}}/targets">
+        <label>Repository <select name="repository" required><option value="" selected disabled>Choose a repository…</option>{{range .Repos}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+        <label>Schedule (cron in {{$.TZ}}, blank = manual only) <input name="schedule" class="mono" value="{{.Schedule}}" placeholder="0 3 * * *"></label>
+        <div class="keep">
+          <label>Keep latest <input name="keep_latest" value="{{.Keep.Latest}}"></label>
+          <label>Hourly <input name="keep_hourly" value="{{.Keep.Hourly}}"></label>
+          <label>Daily <input name="keep_daily" value="{{.Keep.Daily}}"></label>
+          <label>Weekly <input name="keep_weekly" value="{{.Keep.Weekly}}"></label>
+          <label>Monthly <input name="keep_monthly" value="{{.Keep.Monthly}}"></label>
+          <label>Annual <input name="keep_annual" value="{{.Keep.Annual}}"></label>
+        </div>
+        <label class="check wide"><input type="checkbox" name="enabled" checked> <span>Schedule enabled</span></label>
+        <div class="actions"><button type="submit">Add target</button></div>
+      </form>
+    </div>
+    {{else}}<p class="hint">There is no other repository this job's agent is assigned to. Add one on the <a href="/repositories">Repositories</a> page, or assign the agent to one there under Manage.</p>{{end}}
+  </details>
+  {{end}}
+  {{end}}
+  </div>
+
   <div id="job-runs">
   <h2>Runs</h2>
   <div class="card">

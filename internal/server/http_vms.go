@@ -50,7 +50,7 @@ func (u *ui) vms(w http.ResponseWriter, r *http.Request) {
 	for _, vm := range vms {
 		v := vmView{VM: vm}
 		for _, j := range jobs {
-			if j.AgentID == agent.ID && j.VM != nil && j.VM.Name == vm.GetName() {
+			if j.CopyOf == "" && j.AgentID == agent.ID && j.VM != nil && j.VM.Name == vm.GetName() {
 				v.Job, v.Edit = &j, &editPage{Job: j, Live: true, Embedded: true}
 				v.Edit.fillVM(vms, nil)
 				if last, err := u.c.Catalog.LastRun(ctx, j.ID, "backup"); err == nil {

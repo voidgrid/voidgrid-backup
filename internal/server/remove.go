@@ -160,6 +160,17 @@ func (c *Controller) DeleteJobOn(ctx context.Context, jobID string, snapshots bo
 		return 0, ErrRunning
 	}
 	defer c.inflight.done(jobID)
+	copies, err := c.Catalog.JobCopies(ctx, jobID)
+	if err != nil {
+		return 0, err
+	}
+	if len(copies) > 0 {
+		names := make([]string, 0, len(copies))
+		for _, t := range copies {
+			names = append(names, t.Name)
+		}
+		return 0, fmt.Errorf("this job has further targets (%s); delete those first", strings.Join(names, ", "))
+	}
 	n := 0
 	if snapshots {
 		job, repo, agent, err := c.jobContext(ctx, jobID)

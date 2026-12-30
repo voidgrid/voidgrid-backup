@@ -159,7 +159,16 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 	case len(rows) == 0:
 		jl.Text, jl.Level = "none yet", "muted"
 	default:
-		parts := []string{plural(len(rows), "job")}
+		extra := 0
+		for _, row := range rows {
+			if row.CopyOf != "" {
+				extra++
+			}
+		}
+		parts := []string{plural(len(rows)-extra, "job")}
+		if extra > 0 {
+			parts = append(parts, plural(extra, "further target"))
+		}
 		if failedN == 0 && partialN == 0 && neverN == 0 {
 			parts = append(parts, "last backups all ok")
 		} else {
@@ -239,6 +248,9 @@ func (u *ui) status(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var storage []statusLine
+	if cl, ok := u.c.copiesLine(ctx, jobs); ok {
+		storage = append(storage, cl)
+	}
 	if sl, ok := u.c.storageLine(ctx); ok {
 		storage = append(storage, sl)
 	}

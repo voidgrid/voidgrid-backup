@@ -10,7 +10,7 @@
       <tbody>
       {{range .Jobs}}
         <tr>
-          <td><a href="/jobs/{{.ID}}">{{.Name}}</a></td>
+          <td><a href="/jobs/{{.ID}}">{{.Name}}</a>{{with .Of}}<div class="muted">another target of {{.}}</div>{{end}}</td>
           <td>{{.Agent}}</td>
           <td>{{.Repo}}</td>
           <td class="mono">{{if .Stack}}stack {{.Stack.Project}}{{else if .VM}}VM {{.VM.Name}}{{else}}{{join .Paths ", "}}{{end}}</td>

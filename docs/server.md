@@ -760,6 +760,31 @@ full maintenance cycle.
 to, and each backup in the snapshot list has its own **Verify** and **Read all
 data**. See [Verify](#verify).
 
+#### Several targets
+
+A job can back up to more than one repository. Open the job, then **Add a
+target…**, and pick another repository its agent is assigned to.
+
+- **Each target is a full backup of its own.** The agent reads the source again
+  for each one. Damage or a deletion in one repository does not reach another,
+  and one that is down does not stop the others.
+- **A new target starts empty.** Its first backup, at its next scheduled start,
+  uploads everything. Older backups are not copied over.
+- **Schedule and retention** are set per target and start as those of the job.
+  What is backed up is edited on the main job and applies to all of them.
+- **Targets of one job never run at the same time.** One that is due while
+  another runs waits for it, as does a restore over the source.
+- **A stack that is stopped or paused** for its backup is stopped once for each
+  target, so the copies are from slightly different moments.
+- **On the job's page** each target shows whether its copy is current, its newest
+  backup and, with prices entered, what restoring it would cost. **Use this one
+  first** marks the newest copy, or the cheapest of those less than a day apart.
+- **A copy is out of date** when its scheduled backup is more than a day late.
+  Without a schedule, it is when it is 7 days older than the newest copy. The
+  Status page then warns.
+- **Deleting:** a target is deleted on its own page. The main job can only be
+  deleted once it has no other targets.
+
 ### Verify
 
 Damage in storage only shows when data is read, so data that is never verified
@@ -922,6 +947,10 @@ section is on the agent's stacks page). Archiving:
 1. stops the stack and backs it up, including any database dumps;
 2. pins that snapshot, so retention never deletes it;
 3. turns the job's schedule off and leaves the stack stopped.
+
+A job with several targets is archived to all of them. The stack is backed up to
+each in turn, and stopped once for each. If one target fails, none is archived:
+delete a target first to leave it out. **Unarchive** releases all of them.
 
 If any step ends in an error or a warning, the stack is not archived and is
 started again. Nothing on the host is deleted: removing the stack is up to you.
@@ -1186,7 +1215,7 @@ Read-only, and behind the same login as the UI when one is configured (see
 | --- | --- |
 | `GET /api/agents` | Agents with status and warnings |
 | `GET /api/repositories` | Repositories, secrets redacted |
-| `GET /api/jobs` | Jobs and their configuration |
+| `GET /api/jobs` | Jobs and their configuration. A further target of a job is listed as a job with `copy_of` set to that job's ID |
 | `GET /api/jobs/{id}/runs` | The last 100 runs of a job |
 
 ## Upgrading

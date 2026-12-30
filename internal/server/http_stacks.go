@@ -41,6 +41,7 @@ type stackView struct {
 	DuckDB  []string
 	Quiesce string
 	Job     *catalog.Job // the job already backing up this project on this agent
+	Copies  int          // further targets of that job
 	Last    *catalog.Run // its latest backup
 	Edit    *editPage    // its edit form
 }
@@ -76,6 +77,10 @@ func (u *ui) stacks(w http.ResponseWriter, r *http.Request) {
 		v := buildStackView(st)
 		for _, j := range jobs {
 			if j.AgentID == agent.ID && j.Stack != nil && j.Stack.Project == st.GetProject() {
+				if j.CopyOf != "" {
+					v.Copies++
+					continue
+				}
 				v.Job, v.Edit = &j, &editPage{Job: j, Live: true, Embedded: true}
 				v.Edit.fillStack(stacks, nil)
 				if last, err := u.c.Catalog.LastRun(ctx, j.ID, "backup"); err == nil {

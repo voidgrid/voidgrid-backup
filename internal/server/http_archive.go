@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/voidgrid/voidgrid-backup/internal/catalog"
 )
@@ -30,7 +31,12 @@ func (u *ui) archiveStack(w http.ResponseWriter, r *http.Request) {
 		redirectNotice(w, r, back, "Not archived: "+err.Error())
 		return
 	}
-	if u.c.IsRunning(job.ID) {
+	targets, err := u.c.jobTargets(r.Context(), job)
+	if err != nil {
+		redirectNotice(w, r, back, "Not archived: "+err.Error())
+		return
+	}
+	if slices.ContainsFunc(targets, func(t catalog.Job) bool { return u.c.IsRunning(t.ID) }) {
 		redirectNotice(w, r, back, ErrRunning.Error())
 		return
 	}
@@ -55,7 +61,7 @@ func (c *Controller) archiveJob(ctx context.Context, agentID, repositoryID strin
 		return catalog.Job{}, err
 	}
 	for _, j := range jobs {
-		if j.AgentID != agentID || j.Stack == nil || j.Stack.Project != sc.Project {
+		if j.CopyOf != "" || j.AgentID != agentID || j.Stack == nil || j.Stack.Project != sc.Project {
 			continue
 		}
 		return c.UpdateJob(ctx, j.ID, JobInput{Name: j.Name, Excludes: j.Excludes, Stack: sc,
