@@ -8,7 +8,11 @@ Kopia is licensed under the Apache License, Version 2.0:
 permissive and imposes no license requirement on projects that use it as a
 dependency; this file exists to retain its copyright notice, as the license
 asks of anyone distributing software that includes it (the built Docker
-image does, since Kopia's code is compiled into both binaries).
+image does, since Kopia's code is compiled into all three binaries).
+
+S3 listings are read with [minio-go](https://github.com/minio/minio-go)
+(`github.com/minio/minio-go`), which is also licensed under the Apache License,
+Version 2.0: <https://github.com/minio/minio-go/blob/master/LICENSE>.
 
 The Help pages render the embedded documentation with
 [goldmark](https://github.com/yuin/goldmark) (`github.com/yuin/goldmark`), which

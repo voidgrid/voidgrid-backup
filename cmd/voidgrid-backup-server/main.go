@@ -37,9 +37,9 @@ import (
 func main() {
 	listen := envflag.String("listen", "VB_LISTEN", ":8080", "HTTP address for the UI, API and /healthz")
 	agentListen := envflag.String("agent-listen", "VB_AGENT_LISTEN", ":9442", "TLS address agents register on")
-	data := envflag.String("data", "VB_DATA", "/data", "directory for the catalog and the CA")
+	data := envflag.String("data", "VB_DATA", "/data", "directory for everything the server keeps: catalog, CA, session key and Kopia cache")
 	poll := envflag.Duration("poll", "VB_POLL", 30*time.Second, "how often to check agents")
-	cacheDir := envflag.String("cache-dir", "VB_CACHE_DIR", "", "base directory for Kopia's local cache of repositories the server maintains, one subdirectory per repository; empty keeps it in the data directory")
+	cacheDir := envflag.String("cache-dir", "VB_CACHE_DIR", "", "base directory for Kopia's local cache of repositories the server opens itself, one subdirectory per repository; empty keeps it in the data directory")
 	cacheMetadataMB := envflag.Int("cache-metadata-mb", "VB_CACHE_METADATA_MB", 256, "size limit in MiB, per repository, of the metadata cache")
 	ipv4Only := envflag.Bool("ipv4-only", "VB_IPV4_ONLY", false, "connect to SFTP and S3 storage over IPv4 only; for hosts without IPv6 whose resolver sometimes returns only an IPv6 address")
 	cacheContentMB := envflag.Int("cache-content-mb", "VB_CACHE_CONTENT_MB", 64, "size limit in MiB, per repository, of the file-data cache; 0 turns the whole cache off")

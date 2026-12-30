@@ -1,6 +1,6 @@
 {{define "repoedit"}}{{template "top" .}}
   <h2>Edit {{.Repo.Name}}</h2>
-  <p class="hint">Currently <span class="mono">{{.Repo.Config.Location}}</span>. Blank fields keep what is stored; passwords and secrets are never shown. The kind, host, port, user, chunk size, pack size and the repository password cannot change here: that would be a different repository.</p>
+  <p class="hint">Currently <span class="mono">{{.Repo.Config.Location}}</span>. Blank fields keep what is stored; passwords and secrets are never shown. The kind, host, port, user, bucket, endpoint, prefix, storage class, chunk size, pack size and the repository password cannot change here: that would be a different repository.</p>
   <div class="card">
     <form class="grid" method="post" action="/repositories/{{.Repo.ID}}/edit">
       {{if .Repo.Config.SFTP}}

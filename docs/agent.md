@@ -38,15 +38,15 @@ command line wins over the environment.
 | `-token` | `VB_TOKEN` | | Registration token from the server. Needed until the agent is approved. |
 | `-listen` | `VB_LISTEN` | `:9443` | gRPC address the server connects to. In the example compose `VB_PORT` sets this and the published port together. |
 | `-health-listen` | `VB_HEALTH_LISTEN` | `127.0.0.1:9444` | HTTP `/healthz`; keep it on loopback. Empty disables it. |
-| `-data` | `VB_DATA` | `/data` | Agent key, certificates and, unless `VB_CACHE_DIR` is set, Kopia's local cache |
+| `-data` | `VB_DATA` | `/data` | Agent key, certificates, [pack checksums](#pack-checksums) not yet collected and, unless `VB_CACHE_DIR` is set, Kopia's local cache |
 | `-docker` | `VB_DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket; empty disables stack backups |
 | `-libvirt-socket` | `VB_LIBVIRT_SOCKET` | `/var/run/libvirt/libvirt-sock` | libvirt socket; empty disables VM backups |
 | `-libvirt-uri` | `VB_LIBVIRT_URI` | `qemu:///system` | libvirt connection URI |
 | `-cache-dir` | `VB_CACHE_DIR` | | Base directory for Kopia's local cache, one subdirectory per repository. Empty keeps it under `-data`. See [Kopia's local cache](#kopias-local-cache). |
-| `-ipv4-only` | `VB_IPV4_ONLY` | `false` | Connect to SFTP and S3 storage over IPv4 only (also notification webhooks and OIDC, which use Go's default HTTP transport; not SMTP). Off by default, so IPv6 works. Turn it on for a host with no IPv6 whose resolver sometimes answers with only an IPv6 address, which fails with `network is unreachable`. |
+| `-ipv4-only` | `VB_IPV4_ONLY` | `false` | Connect to SFTP and S3 storage over IPv4 only. Off by default, so IPv6 works. Turn it on for a host with no IPv6 whose resolver sometimes answers with only an IPv6 address, which fails with `network is unreachable`. |
 | `-cache-metadata-mb` | `VB_CACHE_METADATA_MB` | `256` | Size limit, in MiB per repository, of the cache an incremental backup needs |
-| `-cache-content-mb` | `VB_CACHE_CONTENT_MB` | `64` | Size limit, in MiB per repository, of the cache of file data read back for restores and checks. `0` turns the whole cache off. |
-| `-parallel` | `VB_PARALLEL` | `2` | Operations (backups, checks, restores, maintenance) that may run at once on this host. Each uses one connection to its repository's storage. `1` runs them one after another. |
+| `-cache-content-mb` | `VB_CACHE_CONTENT_MB` | `64` | Size limit, in MiB per repository, of the cache of file data read back for restores and verifies. `0` turns the whole cache off. |
+| `-parallel` | `VB_PARALLEL` | `2` | Operations (backups, verifies, restores, maintenance) that may run at once on this host. Each uses one connection to its repository's storage. `1` runs them one after another. |
 
 A socket that doesn't exist at start disables that feature with a warning in
 the log; the rest keeps working.
@@ -56,8 +56,8 @@ the log; the rest keeps working.
 `VB_PARALLEL` (2 by default) is how many operations the agent runs side by
 side. Some never overlap, whatever the number: two backups of the same stack or
 VM, a restore with a backup or another restore, and anything with a repository
-being wiped or moved. A long check therefore holds up nothing but those last
-two, unless every place is taken. Each running operation uses its own memory
+being wiped or moved. A long verify takes a place for one part at a time, so
+others get their turn in between. Each running operation uses its own memory
 and one storage connection; the server still keeps the total under the
 connection limit set on its Repositories page.
 
@@ -65,7 +65,7 @@ connection limit set on its Repositories page.
 
 Kopia keeps a cache for each repository: the repository's index, the previous
 snapshot's directories (an incremental backup compares against them) and file
-data read back for restores and checks. Without it every run downloads that
+data read back for restores and verifies. Without it every run downloads that
 again, which over SFTP to a distant storage box is slow, because each request
 waits for a round trip. The cache holds the repository's blobs as they are
 stored there, so it is encrypted the same way, with integrity checks.
@@ -167,7 +167,7 @@ path read-write only if you want in-place restores of it.
 
 ## When the network fails
 
-A scheduled or manual backup, a maintenance cycle and a repository check open
+A scheduled or manual backup, a maintenance cycle and a verify open
 the repository first. If that fails with a network error that may pass (a DNS
 lookup that fails, an unreachable network or host, a refused or reset
 connection, a timeout), the agent does not fail the run at once. It waits 15

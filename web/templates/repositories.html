@@ -6,7 +6,7 @@
     <code>{{.Generated}}</code>
     Store it somewhere that does not depend on this server or its hosts (a password manager, or paper) —
     along with the host/bucket, path, user and key or credentials you just entered below. If this server
-    is ever gone, that's everything <code>voidgrid-backup-recover</code> (see docs/recovery.md) needs to
+    is ever gone, that's everything <code>voidgrid-backup-recover</code> (see <a href="/help/recovery">Recovery</a> under Help) needs to
     restore straight from storage; the password alone isn't enough.
   </div>
   {{end}}
@@ -149,7 +149,7 @@
   <h2>SFTP connection limit</h2>
   <div class="card">
     <form class="grid" method="post" action="/settings/sftp-cap">
-      <p class="hint wide">Storage providers cap how many connections one account may hold open (a Hetzner Storage Box allows 10). Every backup, check, restore, maintenance run and repository measuring holds one connection to its SFTP host while it works, and further ones wait their turn instead of failing. Now: <strong>{{.SFTPCap.Describe}}</strong>.</p>
+      <p class="hint wide">Storage providers cap how many connections one account may hold open (a Hetzner Storage Box allows 10). Every backup, verify, restore, maintenance run and repository measuring holds one connection to its SFTP host while it works, and further ones wait their turn instead of failing. Now: <strong>{{.SFTPCap.Describe}}</strong>.</p>
       <label class="check wide"><input type="radio" name="mode" value="auto" {{if eq .SFTPCap.Mode "auto"}}checked{{end}}> <span>Automatic: 10 on a Hetzner Storage Box (<span class="mono">*.your-storagebox.de</span>), no limit on other hosts.</span></label>
       <label class="check wide"><input type="radio" name="mode" value="fixed" {{if eq .SFTPCap.Mode "fixed"}}checked{{end}}> <span>At most <input name="n" type="number" min="1" max="1000" value="{{if .SFTPCap.N}}{{.SFTPCap.N}}{{else}}10{{end}}" style="width:5em"> connections to each SFTP host.</span></label>
       <label class="check wide"><input type="radio" name="mode" value="off" {{if eq .SFTPCap.Mode "off"}}checked{{end}}> <span>Off: never hold anything back.</span></label>

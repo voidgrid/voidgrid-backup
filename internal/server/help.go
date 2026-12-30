@@ -24,8 +24,8 @@ import (
 // helpPages are the docs the Help pages show, in the order they are listed.
 // The name is the file's name under docs/ without ".md".
 var helpPages = []struct{ Name, Label, About string }{
-	{"server", "Server", "Setting up and using the server and its web UI: agents, repositories, jobs, maintenance, restores, schedule, notifications, authentication."},
-	{"agent", "Agent", "Running an agent on a host: configuration, SFTP keys, Docker stacks, VMs, and what happens when the network fails."},
+	{"server", "Server", "Setting up and using the server and its web UI: agents, repositories, storage classes, jobs, verify, storage limits and costs, archive, restores, schedule, notifications, logs, authentication, upgrading."},
+	{"agent", "Agent", "Running an agent on a host: configuration, permissions, SFTP keys, Docker stacks, VMs, and what happens when the network fails."},
 	{"recovery", "Recovery", "Restoring straight from storage with voidgrid-backup-recover when the server and its catalog are gone."},
 	{"testing", "Testing", "What has been tested, against what, and what has not."},
 }

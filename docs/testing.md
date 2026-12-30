@@ -1,7 +1,7 @@
 # What has been tested against real storage
 
-The automated tests (`scripts/go.sh test ./...`) use local directories and an
-in-process SFTP server. Separate **live suites**, each behind a build tag and run
+The automated tests (`scripts/go.sh test ./...`) use local directories, an
+in-process SFTP server and an in-process S3 server. Separate **live suites**, each behind a build tag and run
 by a script in `scripts/` with credentials from `.env`, use real storage. This
 page says what each live suite covers, what no test has covered, and why, so you
 know how far to trust each backend. The README's "What the live tests need" says
@@ -23,7 +23,8 @@ directory it deletes afterwards.
   using one Storage Box at once against its connection limit (the server's
   SFTP connection limit is tested with counters and a fake store, not against a
   real box), the parallel wipe against a real box, server-run maintenance over
-  SFTP, and repositories large enough for listing or deleting blobs to take
+  SFTP, comparing checksums over SSH as [Verify](server.md#verify) does, reading
+  how full the box is, and repositories large enough for listing or deleting blobs to take
   hours.
 
 ## S3: Backblaze B2 only
@@ -60,10 +61,17 @@ These suites are **deliberately limited**, for these reasons:
   moved" in [server.md](server.md#editing-a-repository).
 
 Also **never tested on S3**: a stack or a VM backup and its restore, two agents
-sharing one repository, restoring on a different agent, repositories with many
+sharing one repository, restoring on a different agent, comparing the provider's
+checksums as [Verify](server.md#verify) does,
+[storage classes](server.md#storage-classes), repositories with many
 thousands of objects (listing, measuring and wiping grow with the object count,
 and the 12 hour wipe limit has never been reached), and whether wiping or
 deleting frees space on a bucket set to keep old versions.
+
+## Costs, limits and several targets
+
+Covered by the automated tests only. No estimate has been compared with a real
+bill, and a job with several targets has not been run against two real storages.
 
 ## A directory on the agent host
 

@@ -1,7 +1,7 @@
 # voidgrid-backup
 
 I wrote this using Claude as I couldn't find a single pane of glass that covered my homelab which consists of
-docker-compose stacks, vitrual machines, and various arbitrary paths. I didn't want to spin up and manage
+docker-compose stacks, virtual machines, and various arbitrary paths. I didn't want to spin up and manage
 multiple stacks for something that a single app should cover. I noticed most of the solutions out there not
 only didn't cover what I wanted to do but also had a bunch of enterprise features that my homelab simply
 doesn't need and only add complexity. I designed this for the itch I wanted to scratch and decided it might be
@@ -10,10 +10,10 @@ useful for others as well so here it is. I don't ever intend to even try and mon
 I also don't want to just use Claude and generate code. I am reading the code and trying to learn Go as I work
 on this. I don't trust purely vibe coded projects and neither should you. You probably shouldn't use this as I
 don't know enough Go yet to properly vet the code produced by Claude. Right now the design is mine, the design
-document was lenghty to ensure I got this doing what I wanted and how I wanted, however, the code is Claude.
+document was lengthy to ensure I got this doing what I wanted and how I wanted, however, the code is Claude.
 As I learn Go that will change but I want to be honest about where things stand right now.
 
-This is a summary to what I wanted and wher it ended up: A single web UI for backing up directories, Docker
+This is a summary to what I wanted and where it ended up: A single web UI for backing up directories, Docker
 Compose stacks (with database dumps) and libvirt VMs — to an SFTP server (e.g. a Hetzner StorageBox),
 S3-compatible object storage, or a local directory. One server container plus one lightweight agent per host,
 talking over mutual TLS. Storage is a [Kopia](https://kopia.io) repository: content-addressed, deduplicated,
@@ -27,7 +27,7 @@ everything. It does have a real test suite, the backups and restores do work in 
 quite heavily tested. If you want to use this then I advise, very strongly, to read the code before trusting
 it. I am not asking you to trust me at all as I am using Claude, for the love of God dig into the code
 yourself and understand before running it in your homelab. For all you know running this could get your fridge
-pregnant, turn your toaster into a Transformer, cause your signicant other to expect you to actually do the
+pregnant, turn your toaster into a Transformer, cause your significant other to expect you to actually do the
 dishes, or summon Abraxas in the middle of your bathroom whilst you are showering and I wouldn't want you
 blaming me for any of that.
 
@@ -42,7 +42,7 @@ Also I suck at writing README.md stuff...
 
 | Component | Runs | Does |
 | --- | --- | --- |
-| `voidgrid-backup-server` | once | Web UI, JSON API, scheduler, catalog. Does not run backups; it opens a repository itself only to maintain it, or to browse and restore when no agent can. [docs/server.md](docs/server.md) |
+| `voidgrid-backup-server` | once | Web UI, JSON API, scheduler, catalog. Does not run backups. It can open a repository itself, to create, maintain or verify it, or to browse and restore when no agent can. [docs/server.md](docs/server.md) |
 | `voidgrid-backup-agent` | on every host with something to back up | Reads data, talks to Docker and libvirt, writes snapshots to the repository. [docs/agent.md](docs/agent.md) |
 | `voidgrid-backup-recover` | on demand | Break-glass restore straight from a repository: no server, catalog or agent needed. [docs/recovery.md](docs/recovery.md) |
 
@@ -52,9 +52,9 @@ the image from `VB_IMAGE` in each `.env.example`. Set it to a published tag, or 
 (`docker build -t voidgrid-backup:latest .`, then set `VB_IMAGE=voidgrid-backup:latest`).
 
 ```sh
-VB_IMAGE=ghcr.io/voidgrid/voidgrid-backup:latest         # newest stable release
+VB_IMAGE=ghcr.io/voidgrid/voidgrid-backup:latest         # newest stable release (there is none yet, so use :beta)
 VB_IMAGE=ghcr.io/voidgrid/voidgrid-backup:beta           # newest release of any kind, pre-releases included
-VB_IMAGE=ghcr.io/voidgrid/voidgrid-backup:v0.9.0-beta.1  # one exact version, never moves
+VB_IMAGE=ghcr.io/voidgrid/voidgrid-backup:v0.9.0-beta.45 # one exact version, never moves
 ```
 
 Use the same tag for the server and every agent. Beta releases are what's being tested and can change in ways
@@ -103,8 +103,9 @@ Changes to OIDC take effect immediately, no restart. `VB_OIDC_*` (in
 through the UI. See [docs/server.md#authentication](docs/server.md#authentication).
 
 The Notifications page (Discord webhook, [Notifarr](https://notifiarr.com/), or email) sends when a
-**scheduled** backup finishes partial or failed (a success is silent), and for every backup, check or restore
-started by hand, whatever its outcome. See [docs/server.md#notifications](docs/server.md#notifications).
+**scheduled** backup finishes partial or failed (a success is silent), for every backup, verify or restore
+started by hand, whatever its outcome, when a scheduled verify fails, and when storage is filling up or its
+budget is nearly used. See [docs/server.md#notifications](docs/server.md#notifications).
 
 Both containers have health checks (`voidgrid-backup-server healthcheck`, `voidgrid-backup-agent
 healthcheck`), and every setting is a flag or an `VB_*` environment variable.
@@ -113,7 +114,7 @@ healthcheck`), and every setting is a flag or an `VB_*` environment variable.
 
 No local Go toolchain is needed: everything runs in containers.
 
-- `scripts/go.sh test ./...`: build, vet and test (`scripts/go.sh` wraps the Go toolchain).
+- `scripts/go.sh test ./...`: build and test; `scripts/go.sh vet ./...`: vet (`scripts/go.sh` wraps the Go toolchain).
 - `scripts/lint.sh`: golangci-lint (pinned version, config in `.golangci.yml`). The release workflow runs it
   before building, so any finding blocks a release, so fix it in the code: `//nolint` comments are not used,
   and the script fails if one appears.
@@ -121,6 +122,7 @@ No local Go toolchain is needed: everything runs in containers.
   before a release, which it blocks.
 - `scripts/scan-image.sh`: known vulnerabilities in the published `:beta` image (grype). It runs weekly and only
   reports.
+- `scripts/lint-md.sh`: markdownlint over the tracked `.md` files (pinned version, rules in `.markdownlint-cli2.jsonc`).
 - `scripts/gen-proto.sh`: regenerate the gRPC code after editing `internal/proto/agent.proto`.
 - `scripts/docker-live-test.sh`: live tests against the local Docker daemon and
   real PostgreSQL, MariaDB and Valkey images (throwaway containers).
@@ -136,9 +138,9 @@ No local Go toolchain is needed: everything runs in containers.
   the server's nonroot user and writable `./data`, the agent's `cap_drop`/
   `cap_add` set — and confirms both health checks pass. Throwaway copies
   and a locally built image tag; nothing in `examples/` is touched.
-- CI runs lint, vet and the tests on every push to `main` and every pull
-  request (`.github/workflows/lint.yaml`, `test.yaml`). A version tag runs vet
-  and the tests again inside the image build and publishes the image
+- CI runs lint, markdownlint, vet, the tests and the vulnerability check on every push to `main` and every pull
+  request (`.github/workflows/`). A version tag runs lint and the vulnerability check, then vet
+  and the tests again inside the image build, and publishes the image
   to `ghcr.io` — the same `docker build` you'd run locally, just automated.
 
 ### What the live tests need

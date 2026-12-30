@@ -1,9 +1,10 @@
 # voidgrid-backup-server
 
 The server is the single pane of glass: web UI, JSON API, scheduler and the
-catalog of agents, repositories, jobs and run history. It never reads or
-writes backup data itself: it tells agents what to do over mutual TLS, and
-agents talk to the repository directly.
+catalog of agents, repositories, jobs and run history. It never backs
+anything up itself: it tells agents what to do over mutual TLS, and
+agents talk to the repository directly. It opens a repository itself only to
+create, maintain or verify it, or when [no agent can reach it](#when-only-the-server-can-reach-a-repository).
 
 ## Quick start
 
@@ -33,7 +34,7 @@ command line wins over the environment.
 | --- | --- | --- | --- |
 | `-listen` | `VB_LISTEN` | `:8080` | HTTP address for the UI, API and `/healthz` |
 | `-agent-listen` | `VB_AGENT_LISTEN` | `:9442` | TLS address agents register on. In the example compose `VB_AGENT_PORT` sets this and the published port together. |
-| `-data` | `VB_DATA` | `/data` | Directory for `catalog.db`, `pki/` and `session.key` |
+| `-data` | `VB_DATA` | `/data` | Directory for everything the server keeps, see [The data directory](#the-data-directory) |
 | `-poll` | `VB_POLL` | `30s` | How often every agent is checked |
 | `-oidc-issuer` | `VB_OIDC_ISSUER` | (empty) | OIDC provider issuer URL. Empty means sign-in is by recovery code only — see [Authentication](#authentication) |
 | `-oidc-client-id` | `VB_OIDC_CLIENT_ID` | | OIDC client ID |
@@ -41,7 +42,7 @@ command line wins over the environment.
 | `-oidc-redirect-url` | `VB_OIDC_REDIRECT_URL` | | Callback URL exactly as registered with the provider, e.g. `https://backup.example.com/auth/callback` |
 | `-oidc-allowed-emails` | `VB_OIDC_ALLOWED_EMAILS` | (empty) | Comma-separated allowlist. Empty allows any identity the provider authenticates |
 | | `TZ` | `UTC` | Time zone for schedules and displayed times |
-| `-cache-dir` | `VB_CACHE_DIR` | | Base directory for Kopia's local cache of the repositories the server maintains itself, one subdirectory per repository. Empty keeps it under `-data`. |
+| `-cache-dir` | `VB_CACHE_DIR` | | Base directory for Kopia's local cache of the repositories the server opens itself, one subdirectory per repository. Empty keeps it under `-data`. |
 | `-ipv4-only` | `VB_IPV4_ONLY` | `false` | Connect to SFTP and S3 storage over IPv4 only (also notification webhooks and OIDC discovery; not SMTP). Off by default. See the agent page for when to use it. |
 | `-cache-metadata-mb` | `VB_CACHE_METADATA_MB` | `256` | Size limit in MiB, per repository, of the metadata cache |
 | `-cache-content-mb` | `VB_CACHE_CONTENT_MB` | `64` | Size limit in MiB, per repository, of the file-data cache. `0` turns the whole cache off. |
@@ -75,10 +76,12 @@ default.
 
 | Path | What it is | If you lose it |
 | --- | --- | --- |
-| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs, checksums of the packs, results of verifies | You have to add repositories and jobs again. The backups themselves are safe in the repositories, if you still have their passwords. |
+| `catalog.db` | SQLite: agents, repositories (including their passwords), jobs, runs, checksums of the packs, results of verifies, storage accounts with their prices and readings, settings | You have to add repositories, jobs and accounts again. The backups themselves are safe in the repositories, if you still have their passwords. |
 | `pki/ca.crt`, `pki/ca.key` | The CA every agent trusts | Every agent has to register again |
 | `pki/registry.crt`, `pki/registry.key` | Certificate of the agent registration listener; the registration token pins it | Recreated, which changes the token: update `VB_TOKEN` on agents that are not approved yet |
 | `pki/server.crt`, `pki/server.key` | The server's client certificate for talking to agents | Recreated from the CA |
+| `session.key` | Signs the session cookies | Recreated; everyone has to sign in again |
+| `kopia/` | Connections to the repositories the server opens itself, their cache (unless `VB_CACHE_DIR` is set), and checksums not yet in the catalog | Recreated when a repository is opened. Packs whose checksums were lost are "not yet confirmed" |
 
 `catalog.db` holds repository passwords in plain text, so the directory is
 created `0700` and the database `0600`. Back this directory up somewhere that
@@ -252,21 +255,25 @@ than OIDC being temporarily unavailable.
 
 ### Status
 
-The home page (`/`) is the one place to see whether everything is fine, in four
+The home page (`/`) is the one place to see whether everything is fine, in a few
 short lines, each a link to the page behind it: **Agents** (how many are
 reachable, which are not, how many are waiting for approval), **Jobs** (the
 result of each job's last backup, with the names of failed and partial ones,
 how many are running now, and any job whose schedule is switched off, since a
 good last backup says nothing about a job that no longer runs), **Repositories** (whether maintenance last
 succeeded, and any that are not set up) and **Next backup** (the soonest
-scheduled start). A line turns amber or red when something needs attention, and
+scheduled start). **Copies** appears when a job has [several targets](#several-targets)
+and says which copies are out of date, and **Storage** when there are
+[storage accounts](#storage), with those that are filling up or near their
+budget. A line turns amber or red when something needs attention, and
 the heading says how many do. The page only reads the server's own records, so
 it never waits on an agent or a repository, and it refreshes itself every 20
 seconds. The agent list is at `/agents`.
 
-A restore, check or dump import that failed or was partial gets its own line
-under Jobs (`restore of web failed 35h ago`), even when the job's last backup
-was fine. It stays until a later run of that kind succeeds, or until someone
+A restore, a verify of one backup, a dump import or an archive that failed or was
+partial gets its own line under Jobs (`restore of web failed 35h ago`), even when
+the job's last backup was fine, and so does a failed verify of a repository. It
+stays until a later run of that kind succeeds, or until someone
 presses **Acknowledge** on the line or on the run in the job's page. An
 acknowledged run no longer counts and is shown in grey with who acknowledged
 it; the next failure counts again. Backups cannot be acknowledged.
@@ -372,7 +379,7 @@ the agent that runs Kopia's compaction and garbage collection.
 | Kind | Fields | Notes |
 | --- | --- | --- |
 | SFTP | host, port, user, path, key file or password, known_hosts | Hetzner Storage Box: port `23`, user `uXXXXXX`, a path relative to its home such as `backups/homelab`. The key file is a path **inside the agent** (e.g. `/keys/sftp_key`). Leave known_hosts empty to trust the key seen on first connect; it is pinned from then on. |
-| S3 | endpoint, bucket, prefix, region, access key, secret | "Plain HTTP" only for a local test server. Only tested against Backblaze B2's S3 API, on a free account: see [testing.md](testing.md). |
+| S3 | endpoint, bucket, prefix, region, access key, secret, storage class | "Plain HTTP" only for a local test server. Only tested against Backblaze B2's S3 API, on a free account: see [testing.md](testing.md). |
 | Filesystem | directory on the agent host | A local disk or a mount on that agent. |
 
 - **Password**: leave it blank to have one generated. It is shown **once**.
@@ -469,7 +476,7 @@ How it works, and why:
   only applies to files uploaded from then on. Changing it later would leave a
   mix, or mean paying to read and upload everything again. To change class, add a
   repository and make it a [further target](#several-targets) of your jobs.
-- **The class is tried first.** A small file is uploaded in the class, looked up
+- **The class is tried first.** A small file is uploaded in the class, looked up,
   read back and deleted. If it is not in that class, or cannot be read at once,
   nothing is created. *Why:* some providers ignore a class they do not have without
   an error, and you would only notice on the bill. And a class that cannot be read
@@ -610,7 +617,7 @@ histories and retention never touch each other.
 - **SFTP connection limit.** A Hetzner Storage Box allows up to 10 simultaneous
   connections per account
   ([Hetzner's Storage Box documentation](https://docs.hetzner.com/robot/storage-box/general)),
-  and other SFTP providers have limits of their own. Every backup, check,
+  and other SFTP providers have limits of their own. Every backup, verify,
   restore, maintenance run, snapshot refresh and repository measuring holds one
   connection to its SFTP host while it works; when the host is at its limit the
   next one waits its turn instead of failing. Set the limit on the Repositories
@@ -691,8 +698,8 @@ change. If you do need a repository at another prefix or bucket:
 
 An in-place S3 move (copy, verify, switch, delete, resumable) could be built
 the same way as the SFTP one. It has not been, and it should be tested against
-a real bucket first, since S3 itself has not yet been exercised against real
-storage here.
+a real bucket first: S3 has only been tried against one provider here (see
+[testing.md](testing.md#s3-backblaze-b2-only)).
 
 #### When the maintenance owner is gone
 
@@ -865,7 +872,7 @@ weekly/monthly/annual):
 - **VM job** (agent → VMs): one libvirt domain. See [agent.md](agent.md#virtual-machines).
 
 The result column of the Jobs list is the job's last backup only. Restores,
-checks and dump imports are in the Runs table of the job's page, and a failed
+verifies of one backup, archives and dump imports are in the Runs table of the job's page, and a failed
 one is flagged on the Status page until it is acknowledged.
 
 While a job runs, its row and its page show where the upload is, for example
@@ -1266,13 +1273,18 @@ Both of these only suggest; nothing changes until you save or press Apply.
 
 ### Notifications
 
-One server-wide setting, not per-job, sent to whichever of these are enabled:
+One server-wide setting, not per-job, sent to every channel that is enabled:
 
 - A **scheduled** backup sends only when it finishes `partial` or `failed`. A
   success is silent.
-- A backup, check or restore you start **by hand** sends whatever its outcome,
+- A backup, verify or restore you start **by hand** sends whatever its outcome,
   success included. A restore can run for hours, and nobody is expected to
   watch the page that long.
+- A **scheduled verify** sends when a pack is bad, or when it could not run after
+  three tries. See [Verify](#verify).
+- A **storage account** sends when it passes a warning level of its size or
+  budget, or will soon be full. See
+  [Space, limits and budgets](#space-limits-and-budgets).
 - Maintenance failures are not sent yet; they show on the Repositories page.
 
 A run in progress has a **Cancel** button, on the Jobs list and the job page. It
@@ -1336,6 +1348,14 @@ one test message to every
 currently-enabled channel and reports each result, without needing a real
 failure to test with.
 
+### Logs
+
+The **Logs** page shows the latest log lines of the server, or of an agent you
+pick, newest first, so you don't need a shell on that host. Choose the lowest
+level to show and how many lines, and tick **Refresh every 5 s** to follow them.
+Each process keeps its last 2000 lines in memory, so a restart clears them;
+`docker logs` has the full output. Values that look like secrets are hidden.
+
 ### Help
 
 The **Help** link in the header opens this documentation (server, agent,
@@ -1345,22 +1365,39 @@ newest docs are in the repository on GitHub.
 
 ## JSON API
 
-Read-only, and behind the same login as the UI when one is configured (see
+Read-only, and always behind the same login as the UI (see
 [Authentication](#authentication)) — a request with no valid session gets
 `401`, not a redirect:
 
 | Endpoint | Returns |
 | --- | --- |
 | `GET /api/agents` | Agents with status and warnings |
-| `GET /api/repositories` | Repositories, secrets redacted |
+| `GET /api/repositories` | Repositories with their location and last measured size. Passwords and secret keys are hidden |
 | `GET /api/jobs` | Jobs and their configuration. A further target of a job is listed as a job with `copy_of` set to that job's ID |
 | `GET /api/jobs/{id}/runs` | The last 100 runs of a job |
+
+The forms in the UI also use `GET /api/agents/{id}/usage` and
+`GET /api/suggest-schedule`. They are not meant for other programs and may change.
 
 ## Upgrading
 
 Pull the new image and recreate the container. The catalog schema migrates
-itself on start. Upgrade agents too: an agent older than the server may not
-know newer RPCs, which shows up as an error on the run.
+itself on start. Upgrade the server first, then the agents. An agent older than
+the server keeps backing up, but refuses what it does not know with "upgrade this
+agent first":
+
+| What | Needs an agent from |
+| --- | --- |
+| Verify, on a repository or on one backup | v0.9.0-beta.43 |
+| Creating a repository with other than the default chunk and pack sizes | v0.9.0-beta.43 |
+| Using a repository with a storage class | v0.9.0-beta.43 |
+| Reading how full the storage is | v0.9.0-beta.43 |
+
+Backups by an older agent also have no checksums from their upload, and its
+downloads are not counted on the Storage page.
+
+Copy the data directory before an upgrade, with the server stopped, if you want to
+be able to go back.
 
 ## Troubleshooting
 
@@ -1369,6 +1406,9 @@ know newer RPCs, which shows up as an error on the run.
 | Agent "unreachable" | The error under it on the Agents page; can the server reach `host:port`? Run `docker exec <server-container> voidgrid-backup-server check <host:port>`. If the stored address is a container IP, it went stale when the stack restarted: use **Change address** to set a Docker service name (same Docker network) or the host's name or IP with the published port. Was the agent's data directory lost (then register it again, approving it as replacing this one)? |
 | An agent never appears under "Waiting for approval" | Its `VB_SERVER` reaches the registration port, and its `VB_TOKEN` is the current one (rotating changes it) |
 | Schedules run at the wrong hour | `TZ` in the server's `.env` |
+| "upgrade this agent first" | The agent is older than the server, see [Upgrading](#upgrading) |
+| Verify downloads a share of the packs instead of comparing checksums | The card says why. The SFTP account may not run commands, or they see the repository at another path: set **Path over SSH** under Edit |
+| The Storage page says a price is Unknown | A price it needs is blank. Enter it under **Edit**; `0` means free |
 | A run is "partial" | The run's detail lines say exactly what and where |
 | "the agent stopped or lost its connection during the run" | The agent restarted or lost the network while it worked: its log around that time, and whether its container was recreated |
 | Adding or editing a repository says it "already uses" a place | Another repository has the same SFTP host, port, user and path, S3 endpoint, bucket and prefix, or directory. Every repository needs its own |

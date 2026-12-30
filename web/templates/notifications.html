@@ -1,8 +1,9 @@
 {{define "notifications"}}{{template "top" .}}
   <h2>Notifications</h2>
   <p class="hint">A <strong>scheduled</strong> backup sends only when it finishes partial or failed; a success needs no attention.
-    A backup, check or restore you start <strong>by hand</strong> sends whatever its outcome, success included &mdash;
-    a restore can run for hours and nobody should have to watch the page. Leave a secret field (webhook URL, API key,
+    A backup, verify or restore you start <strong>by hand</strong> sends whatever its outcome, success included &mdash;
+    a restore can run for hours and nobody should have to watch the page. A scheduled verify sends when it finds a bad
+    pack or could not run, and a storage account when it passes a warning level or will soon be full. Leave a secret field (webhook URL, API key,
     password) blank when saving to keep whatever is already stored for that channel; uncheck "enabled" to turn a
     channel off without losing its settings.</p>
 

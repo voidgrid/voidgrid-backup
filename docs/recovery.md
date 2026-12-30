@@ -66,10 +66,10 @@ voidgrid-backup-recover -password-file pw.txt \
 ```
 
 Run `voidgrid-backup-recover -h`, or `... list -h` / `... restore -h`, for
-every flag. Two secrets accept an environment variable instead of a flag, so
+every flag. Three secrets accept an environment variable instead of a flag, so
 they don't have to be typed where a shell might log them:
-`$VB_RECOVER_PASSWORD` (repository password) and `$VB_RECOVER_SFTP_PASSWORD`
-/ `$VB_RECOVER_S3_SECRET_KEY`.
+`$VB_RECOVER_PASSWORD` (repository password), `$VB_RECOVER_SFTP_PASSWORD` and
+`$VB_RECOVER_S3_SECRET_KEY`.
 
 `-config <file>` is also accepted, as a shortcut *when a repository config
 JSON happens to be available* (the same shape the server sends an agent) —
@@ -91,9 +91,9 @@ relative paths).
 machine-in-the-middle attack. If you didn't save it, leaving it unset trusts
 whatever key the server presents on connect — the same trust-on-first-use
 behavior a repository has at creation. That's a real, if small, risk during
-a recovery you're already doing under pressure; save `known_hosts` (shown
-once, when the repository is created) alongside the password if you want to
-avoid it.
+a recovery you're already doing under pressure; save `known_hosts` alongside the
+password if you want to avoid it. The UI does not show the pinned key, but the
+server's `/api/repositories` does, opened in a browser where you are signed in.
 
 ## Where to run it
 
@@ -101,7 +101,7 @@ It's a plain binary with no server dependency, so run it wherever you can
 reach the repository's storage (SFTP host, S3 endpoint, or the filesystem
 path) and have the credentials for it — that might be a laptop, not
 necessarily any of your homelab hosts. It's built alongside the other two
-binaries but isn't part of either container image's normal use: run it with
+binaries and ships in the same image: run it with
 `docker run --rm --entrypoint /usr/local/bin/voidgrid-backup-recover <image> ...`
 if you'd rather not install Go, or build it locally with `scripts/go.sh
 build ./cmd/voidgrid-backup-recover`.
